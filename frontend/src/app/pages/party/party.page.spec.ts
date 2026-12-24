@@ -351,4 +351,25 @@ describe('PartyPage', () => {
     fixture.destroy();
     expect(socket.readyState).toBe(3);
   });
+
+  it('substituída em outra aba: esconde a festa e "Usar aqui" retoma a sessão salva', () => {
+    enter('g2', state());
+    receive({ type: 'guest:replaced' });
+    socket.drop();
+    fixture.detectChanges();
+    expect(text()).toContain('Esta festa foi aberta em outra aba ou aparelho.');
+    expect(text()).not.toContain('Niver');
+    expect(text()).not.toContain('Reconectando');
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+
+    const before = FakeSocket.instances.length;
+    click('Usar aqui');
+    expect(FakeSocket.instances).toHaveLength(before + 1);
+    socket = FakeSocket.instances.at(-1)!;
+    socket.open();
+    expect(socket.sent).toEqual([{ type: 'guest:resume', code: 'AB2C', token: 't' }]);
+    receive({ type: 'guest:joined', guestId: 'g2', token: 't' }, { type: 'state', state: state() });
+    expect(text()).toContain('Niver');
+    expect(text()).not.toContain('outra aba');
+  });
 });

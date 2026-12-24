@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Innertube } from 'youtubei.js';
 import { createYouTube, parseVideoId } from '../src/youtube.js';
 
 const ID = 'dQw4w9WgXcQ';
@@ -36,6 +37,14 @@ describe('lookup', () => {
     });
   });
 
+  it('consulta o oEmbed com o link do vídeo codificado', async () => {
+    const fake = vi.fn<typeof fetch>(answer(401));
+    await createYouTube({ fetch: fake }).lookup(ID);
+    const url = String(fake.mock.calls[0]![0]);
+    expect(url.startsWith('https://www.youtube.com/oembed?')).toBe(true);
+    expect(url).toContain(encodeURIComponent(`https://www.youtube.com/watch?v=${ID}`));
+  });
+
   it('401 é incorporação bloqueada', async () => {
     expect(await lookup(answer(401))).toEqual({ ok: false, reason: 'video_not_embeddable' });
   });
@@ -48,5 +57,29 @@ describe('lookup', () => {
     ['fetch que rejeita', () => Promise.reject(new Error('rede'))],
   ])('%s é vídeo indisponível', async (_name, fake) => {
     expect(await lookup(fake)).toEqual({ ok: false, reason: 'video_unavailable' });
+  });
+});
+
+describe('search', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('desiste depois de 10 s sem resposta do YouTube', async () => {
+    vi.useFakeTimers();
+    const stalled = { search: () => new Promise(() => {}) } as unknown as Innertube;
+    vi.spyOn(Innertube, 'create').mockResolvedValue(stalled);
+    let outcome = 'pendente';
+    void createYouTube()
+      .search('evidências')
+      .then(
+        () => (outcome = 'ok'),
+        () => (outcome = 'rejeitada'),
+      );
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(outcome).toBe('pendente');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome).toBe('rejeitada');
   });
 });

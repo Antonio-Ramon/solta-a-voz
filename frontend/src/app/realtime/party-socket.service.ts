@@ -71,12 +71,19 @@ export class PartySocketService {
       this.send(this.hello());
     };
     socket.onmessage = (event: MessageEvent<string>) => {
-      if (this.socket === socket) this.receive(JSON.parse(event.data) as ServerMessage);
+      if (this.socket !== socket) return;
+      let msg: ServerMessage;
+      try {
+        msg = JSON.parse(event.data) as ServerMessage;
+      } catch {
+        return; // quadro malformado é ignorado
+      }
+      this.receive(msg);
     };
     socket.onclose = () => {
       if (this.socket !== socket) return;
       this._connected.set(false);
-      // Telão substituído não disputa o lugar com o novo
+      // Telão ou Convidado substituído não disputa o lugar com o novo
       if (this._replaced()) return;
       const delay = RETRY_MS[Math.min(this.attempts++, RETRY_MS.length - 1)];
       this.retryTimer = setTimeout(() => this.open(), delay);
@@ -86,7 +93,7 @@ export class PartySocketService {
   private receive(msg: ServerMessage): void {
     this._lastError.set(msg.type === 'error' ? msg.code : null);
     if (msg.type === 'state') this._state.set(msg.state);
-    if (msg.type === 'stage:replaced') this._replaced.set(true);
+    if (msg.type === 'stage:replaced' || msg.type === 'guest:replaced') this._replaced.set(true);
     this.messages.next(msg);
   }
 }

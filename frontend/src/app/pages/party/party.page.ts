@@ -35,7 +35,7 @@ import { SearchPanelComponent } from './search-panel.component';
   template: `
     <main>
       <div aria-live="polite">
-        @if (!socket.connected() && !gone() && !ended()) {
+        @if (!socket.connected() && !socket.replaced() && !gone() && !ended()) {
           <p class="banner">Reconectando…</p>
         }
         @if (error(); as code) {
@@ -43,7 +43,10 @@ import { SearchPanelComponent } from './search-panel.component';
         }
       </div>
 
-      @if (gone()) {
+      @if (socket.replaced()) {
+        <p role="alert">Esta festa foi aberta em outra aba ou aparelho.</p>
+        <button class="btn-secondary" type="button" (click)="connect()">Usar aqui</button>
+      } @else if (gone()) {
         <a class="btn-secondary" routerLink="/">Ir para a tela inicial</a>
       } @else if (me() && party(); as state) {
         <h1>{{ state.name }}</h1>
@@ -157,8 +160,15 @@ export class PartyPage {
 
   constructor() {
     this.socket.messages$.pipe(takeUntilDestroyed()).subscribe((msg) => this.receive(msg));
-    this.socket.connect(() => this.hello());
+    this.connect();
     inject(DestroyRef).onDestroy(() => this.socket.close());
+  }
+
+  /** Também usado por "Usar aqui": retoma a sessão salva e substitui a outra conexão. */
+  protected connect(): void {
+    // o formulário de entrada antigo não pode piscar enquanto o estado não chega
+    this.info.set(null);
+    this.socket.connect(() => this.hello());
   }
 
   protected join({ name, partyName }: JoinData): void {

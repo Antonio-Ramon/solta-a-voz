@@ -41,6 +41,20 @@ describe('Party: entrada', () => {
     expectError(() => new Party('AB2C').join('Ana', 'x'.repeat(41), 0), 'name_invalid');
   });
 
+  it('conta o tamanho dos nomes em code points, não em unidades UTF-16', () => {
+    const { party } = partyWithAna();
+    party.join('🎤'.repeat(20), undefined, 0);
+    expectError(() => party.join('🎤'.repeat(21), undefined, 0), 'name_invalid');
+    new Party('AB2C').join('Ana', '🎉'.repeat(40), 0);
+    expectError(() => new Party('AB2C').join('Ana', '🎉'.repeat(41), 0), 'name_invalid');
+  });
+
+  it('nome composto e decomposto são o mesmo nome', () => {
+    const { party } = partyWithAna();
+    party.join('João'.normalize('NFC'), undefined, 0);
+    expectError(() => party.join('João'.normalize('NFD'), undefined, 0), 'name_taken');
+  });
+
   it('segundo join entra como Convidado e não muda o nome da Festa', () => {
     const { party } = partyWithAna();
     const bia = party.join('Bia', 'Outra', 1);

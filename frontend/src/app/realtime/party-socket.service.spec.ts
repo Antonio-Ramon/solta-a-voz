@@ -119,6 +119,22 @@ describe('PartySocketService', () => {
     expect(FakeSocket.instances).toHaveLength(1);
   });
 
+  it('após guest:replaced não reconecta', () => {
+    last().open();
+    last().receive({ type: 'guest:replaced' });
+    last().drop();
+    vi.advanceTimersByTime(60_000);
+    expect(service.replaced()).toBe(true);
+    expect(FakeSocket.instances).toHaveLength(1);
+  });
+
+  it('ignora quadro malformado', () => {
+    last().open();
+    expect(() => last().onmessage!({ data: '{oops' })).not.toThrow();
+    last().receive({ type: 'state', state });
+    expect(service.state()).toEqual(state);
+  });
+
   it('close() cancela a reconexão', () => {
     last().drop();
     service.close();

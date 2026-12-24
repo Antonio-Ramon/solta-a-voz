@@ -32,7 +32,11 @@ interface Guest {
   bestScoreOrder: number;
 }
 
-const nameKey = (name: string) => name.trim().toLocaleLowerCase('pt-BR');
+// NFC: "João" composto e decomposto são o mesmo nome
+const cleanName = (name: string) => name.normalize('NFC').trim();
+const nameKey = (name: string) => cleanName(name).toLocaleLowerCase('pt-BR');
+// code points, para um emoji não contar como dois caracteres
+const nameLength = (name: string) => [...name].length;
 
 // Domínio puro: sem IO e sem timers; o relógio chega sempre por parâmetro.
 export class Party {
@@ -52,16 +56,16 @@ export class Party {
 
   join(name: string, partyName: string | undefined, now: number): { guestId: string; token: string } {
     this.assertNotEnded();
-    const guestName = name.trim();
-    if (guestName.length < 1 || guestName.length > 20) throw new PartyError('name_invalid');
+    const guestName = cleanName(name);
+    if (nameLength(guestName) < 1 || nameLength(guestName) > 20) throw new PartyError('name_invalid');
     if (this.guests.some((g) => nameKey(g.name) === nameKey(guestName))) {
       throw new PartyError('name_taken');
     }
     const isFirst = this.guests.length === 0;
     if (isFirst) {
-      const title = partyName?.trim();
+      const title = cleanName(partyName ?? '');
       if (!title) throw new PartyError('party_name_required');
-      if (title.length > 40) throw new PartyError('name_invalid');
+      if (nameLength(title) > 40) throw new PartyError('name_invalid');
       this.name = title;
     }
     const guest: Guest = {

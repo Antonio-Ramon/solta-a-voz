@@ -13,6 +13,20 @@ export interface YouTube {
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const MAX_RESULTS = 20;
+const SEARCH_TIMEOUT_MS = 10_000;
+
+/** O `youtubei.js` não tem prazo próprio; sem isto a requisição HTTP fica pendurada. */
+async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Tempo esgotado na busca do YouTube')), ms);
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Aceita o id puro ou um link do YouTube (watch, youtu.be, shorts). */
 export function parseVideoId(input: string): string | null {
@@ -42,8 +56,10 @@ export function createYouTube(deps: { fetch?: typeof fetch } = {}): YouTube {
 
   return {
     async search(query) {
-      const yt = await innertube();
-      const { results } = await yt.search(`${query} karaoke`, { type: 'video' });
+      const { results } = await withTimeout(
+        innertube().then((yt) => yt.search(`${query} karaoke`, { type: 'video' })),
+        SEARCH_TIMEOUT_MS,
+      );
       return results
         .filterType(YTNodes.Video)
         .filter((video) => VIDEO_ID.test(video.video_id))

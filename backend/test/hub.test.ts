@@ -139,6 +139,42 @@ describe('Convidado', () => {
     expect(phone.state.guests).toHaveLength(2);
   });
 
+  it('avisa guest:replaced à conexão antiga antes de fechar, e a nova segue recebendo state', async () => {
+    const { code } = await openStage();
+    const ana = await join(code, 'Ana');
+    ana.conn.take();
+    const phone = new FakeConn();
+    await hub.handle(phone, { type: 'guest:resume', code, token: ana.token });
+    expect(ana.conn.take()).toEqual(['guest:replaced']);
+    expect(ana.conn.closed).toBe(true);
+    phone.take();
+    await join(code, 'Bia');
+    expect(phone.take()).toEqual(['state']);
+    expect(ana.conn.messages).toEqual([]);
+  });
+
+  it('request:set antigo com consulta lenta não sobrescreve o mais novo', async () => {
+    const { code } = await openStage();
+    const ana = await join(code, 'Ana');
+    const bia = await join(code, 'Bia');
+    await hub.handle(ana.conn, { type: 'request:set', video: VIDEO }); // ocupa o palco
+    const song = (title: string): VideoLookup => ({
+      ok: true,
+      song: { videoId: VIDEO, title, channel: 'C' },
+    });
+    let finishOld!: (value: VideoLookup) => void;
+    lookup
+      .mockReturnValueOnce(new Promise((resolve) => (finishOld = resolve)))
+      .mockResolvedValueOnce(song('nova'));
+
+    const old = hub.handle(bia.conn, { type: 'request:set', video: VIDEO });
+    await hub.handle(bia.conn, { type: 'request:set', video: VIDEO });
+    finishOld(song('antiga'));
+    await old;
+
+    expect(bia.conn.state.queue.map((r) => r.song.title)).toEqual(['nova']);
+  });
+
   it('quem não entrou não manda mensagem de Convidado', async () => {
     const { stage } = await openStage();
     const phone = new FakeConn();

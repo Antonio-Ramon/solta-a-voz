@@ -16,6 +16,8 @@ interface Entry {
   party: Party;
   stage: Conn | null;
   guests: Map<Conn, string>; // conexão -> guestId
+  // guestId -> número do último request:set recebido
+  latestRequest: Map<string, number>;
   resultsTimer: NodeJS.Timeout | undefined;
   hostTimer: NodeJS.Timeout | undefined;
   // desde quando não há ninguém conectado
@@ -87,7 +89,10 @@ export class PartyHub {
         const entry = this.find(msg.code);
         const { guestId } = entry.party.resume(msg.token, Date.now());
         for (const [other, id] of entry.guests) {
-          if (id === guestId && other !== conn) this.evict(entry, other);
+          if (id !== guestId || other === conn) continue;
+          // a aba substituída precisa saber, para não reconectar e disputar o lugar
+          other.send({ type: 'guest:replaced' });
+          this.evict(entry, other);
         }
         return this.enter(conn, entry, guestId, msg.token);
       }
@@ -112,6 +117,8 @@ export class PartyHub {
 
     switch (msg.type) {
       case 'request:set': {
+        const seq = (entry.latestRequest.get(guestId) ?? 0) + 1;
+        entry.latestRequest.set(guestId, seq);
         const videoId = parseVideoId(msg.video);
         if (!videoId) throw new PartyError('video_unavailable');
         const result = await this.deps.youtube
@@ -119,6 +126,8 @@ export class PartyHub {
           .catch(() => ({ ok: false, reason: 'video_unavailable' }) as const);
         // o Convidado pode ter saído (ou a Festa sumido) durante a consulta
         if (this.links.get(conn) !== entry || entry.guests.get(conn) !== guestId) return;
+        // uma escolha mais nova chegou enquanto esta consulta esperava
+        if (entry.latestRequest.get(guestId) !== seq) return;
         if (!result.ok) throw new PartyError(result.reason);
         party.setRequest(guestId, result.song);
         break;
@@ -189,6 +198,7 @@ export class PartyHub {
       party: new Party(code),
       stage: null,
       guests: new Map(),
+      latestRequest: new Map(),
       resultsTimer: undefined,
       hostTimer: undefined,
       emptySince: null,

@@ -46,6 +46,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'stage:ready'; code: string }
   | { type: 'stage:replaced' }
+  | { type: 'guest:replaced' }
   | { type: 'party:info'; code: string; name: string | null; hasHost: boolean }
   | { type: 'guest:joined'; guestId: string; token: string }
   | { type: 'state'; state: PartyState }

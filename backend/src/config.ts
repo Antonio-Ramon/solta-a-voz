@@ -8,7 +8,11 @@ export interface Config {
 export class ConfigError extends Error {}
 
 const schema = z.object({
-  PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+  // linha `PORT=` vazia no .env vale como ausente (a coerção daria 0, porta aleatória)
+  PORT: z.preprocess(
+    (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
+    z.coerce.number().int().min(0).max(65535).default(3000),
+  ),
   STATIC_DIR: z.string().optional(),
 });
 
