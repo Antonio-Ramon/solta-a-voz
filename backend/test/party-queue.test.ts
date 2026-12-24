@@ -1,11 +1,7 @@
-import type { ErrorCode, Song } from '@solta-a-voz/shared';
+import type { Song } from '@solta-a-voz/shared';
 import { describe, expect, it } from 'vitest';
-import { Party, PartyError } from '../src/party/party.js';
-
-function expectError(fn: () => unknown, code: ErrorCode) {
-  expect(fn).toThrow(PartyError);
-  expect(fn).toThrow(expect.objectContaining({ code }));
-}
+import { Party } from '../src/party/party.js';
+import { expectError } from './helpers.js';
 
 const song = (videoId: string): Song => ({ videoId, title: `Música ${videoId}`, channel: 'Canal' });
 

@@ -1,11 +1,6 @@
-import type { ErrorCode } from '@solta-a-voz/shared';
 import { describe, expect, it } from 'vitest';
-import { HOST_GRACE_MS, Party, PartyError } from '../src/party/party.js';
-
-function expectError(fn: () => unknown, code: ErrorCode) {
-  expect(fn).toThrow(PartyError);
-  expect(fn).toThrow(expect.objectContaining({ code }));
-}
+import { HOST_GRACE_MS, Party } from '../src/party/party.js';
+import { expectError } from './helpers.js';
 
 function partyWithAna() {
   const party = new Party('AB2C');

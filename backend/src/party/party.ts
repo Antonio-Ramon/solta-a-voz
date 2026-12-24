@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import {
+  NEGATIVE_EMOJIS,
+  POSITIVE_EMOJIS,
   REACTIONS_PER_PERFORMANCE,
   type ErrorCode,
   type PartyState,
   type PerformanceView,
   type Phase,
+  type RankingEntry,
   type RequestView,
   type Song,
 } from '@solta-a-voz/shared';
@@ -25,6 +28,8 @@ interface Guest {
   connectedSince: number | null;
   disconnectedAt: number | null;
   bestScore: number | null;
+  // ordem em que o bestScore atual foi alcançado; desempata o Ranking
+  bestScoreOrder: number;
 }
 
 const nameKey = (name: string) => name.trim().toLocaleLowerCase('pt-BR');
@@ -38,6 +43,10 @@ export class Party {
   private queue: RequestView[] = [];
   // a Apresentação em andamento (ou em resultado) já saiu da Fila
   private performance: PerformanceView | null = null;
+  // Reações da Apresentação atual: saldo e quantas cada Convidado já usou
+  private tally = 0;
+  private readonly reactionsUsed = new Map<string, number>();
+  private scoreCount = 0;
 
   constructor(readonly code: string) {}
 
@@ -62,6 +71,7 @@ export class Party {
       connectedSince: now,
       disconnectedAt: null,
       bestScore: null,
+      bestScoreOrder: 0,
     };
     this.guests.push(guest);
     if (isFirst) this.hostId = guest.id;
@@ -118,9 +128,31 @@ export class Party {
     this.queue.splice(index, 1);
   }
 
+  react(guestId: string, emoji: string): { guestName: string; emoji: string; positive: boolean } {
+    this.assertNotEnded();
+    const guest = this.requireGuest(guestId);
+    const positive = (POSITIVE_EMOJIS as readonly string[]).includes(emoji);
+    if (!positive && !(NEGATIVE_EMOJIS as readonly string[]).includes(emoji)) {
+      throw new PartyError('invalid_emoji');
+    }
+    if (this.phase !== 'playing') throw new PartyError('not_playing');
+    if (this.performance?.guestId === guestId) throw new PartyError('own_performance');
+    const used = this.reactionsUsed.get(guestId) ?? 0;
+    if (used >= REACTIONS_PER_PERFORMANCE) throw new PartyError('no_reactions_left');
+    this.reactionsUsed.set(guestId, used + 1);
+    this.tally += positive ? 1 : -1;
+    return { guestName: guest.name, emoji, positive };
+  }
+
   finishSong(performanceId: string): boolean {
     if (!this.isPlaying(performanceId)) return false;
     this.phase = 'results';
+    this.performance!.score = this.tally;
+    const singer = this.requireGuest(this.performance!.guestId);
+    if (singer.bestScore === null || this.tally > singer.bestScore) {
+      singer.bestScore = this.tally;
+      singer.bestScoreOrder = ++this.scoreCount;
+    }
     return true;
   }
 
@@ -158,12 +190,19 @@ export class Party {
         connected: g.connectedSince !== null,
         isHost: g.id === this.hostId,
         bestScore: g.bestScore,
-        reactionsLeft: REACTIONS_PER_PERFORMANCE,
+        reactionsLeft: REACTIONS_PER_PERFORMANCE - (this.reactionsUsed.get(g.id) ?? 0),
       })),
       queue: this.queue.map((r) => ({ ...r })),
       performance: this.performance && { ...this.performance },
-      ranking: [],
+      ranking: this.ranking(),
     };
+  }
+
+  private ranking(): RankingEntry[] {
+    return this.guests
+      .filter((g) => g.bestScore !== null)
+      .sort((a, b) => b.bestScore! - a.bestScore! || a.bestScoreOrder - b.bestScoreOrder)
+      .map((g) => ({ guestId: g.id, name: g.name, bestScore: g.bestScore! }));
   }
 
   private startNext(): void {
@@ -172,6 +211,8 @@ export class Party {
       ? { id: randomUUID(), guestId: request.guestId, song: request.song, score: null }
       : null;
     this.phase = request ? 'playing' : 'idle';
+    this.tally = 0;
+    this.reactionsUsed.clear();
   }
 
   private isPlaying(performanceId: string): boolean {
