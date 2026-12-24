@@ -11,10 +11,12 @@ let server: http.Server;
 let hub: PartyHub;
 const sockets: WebSocket[] = [];
 
+const BEAT_MS = 200;
+
 beforeEach(async () => {
   server = http.createServer();
   hub = new PartyHub({ youtube: { lookup: vi.fn(), search: vi.fn() } });
-  attachWebSocket(server, hub);
+  attachWebSocket(server, hub, BEAT_MS);
   await new Promise<void>((resolve) => server.listen(0, resolve));
 });
 afterEach(async () => {
@@ -23,8 +25,9 @@ afterEach(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function connect() {
-  const socket = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws`);
+async function connect(options?: WebSocket.ClientOptions) {
+  const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws`;
+  const socket = new WebSocket(url, options);
   sockets.push(socket);
   const inbox: ServerMessage[] = [];
   socket.on('message', (data) => inbox.push(JSON.parse(data.toString())));
@@ -71,6 +74,31 @@ describe('WebSocket', () => {
     expect((await stage.next('state')).state.guests[0]!.connected).toBe(true);
     phone.socket.close();
     expect((await stage.next('state')).state.guests[0]!.connected).toBe(false);
+  });
+});
+
+describe('heartbeat', () => {
+  async function joined(options?: WebSocket.ClientOptions) {
+    const stage = await connect();
+    stage.send({ type: 'stage:open' });
+    const { code } = await stage.next('stage:ready');
+    await stage.next('state');
+    const phone = await connect(options);
+    phone.send({ type: 'guest:join', code, name: 'Ana', partyName: 'Festa' });
+    expect((await stage.next('state')).state.guests[0]!.connected).toBe(true);
+    return { stage, phone };
+  }
+
+  it('derruba quem não responde ao ping e desconecta o Convidado', async () => {
+    const { stage } = await joined({ autoPong: false });
+    expect((await stage.next('state')).state.guests[0]!.connected).toBe(false);
+  });
+
+  it('mantém conectado quem responde', async () => {
+    const { phone } = await joined();
+    // o terceiro ping só chega se os dois anteriores foram respondidos
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => phone.socket.once('ping', resolve));
+    expect(phone.socket.readyState).toBe(WebSocket.OPEN);
   });
 });
 

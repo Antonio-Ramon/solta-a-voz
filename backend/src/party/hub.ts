@@ -216,13 +216,14 @@ export class PartyHub {
     const since = entry.party.hostDisconnectedAt();
     if (since !== null) {
       const due = since + HOST_GRACE_MS;
-      // prazo já vencido sem ninguém conectado: quem resolve é o próximo join/resume
-      if (due >= Date.now()) {
-        entry.hostTimer = setTimeout(() => {
+      // prazo vencido dispara já; sem ninguém conectado não reagenda até o próximo sync
+      entry.hostTimer = setTimeout(
+        () => {
           // o setTimeout pode disparar 1 ms antes do relógio
           if (entry.party.reassignHostIfDue(Math.max(Date.now(), due))) this.sync(entry);
-        }, due - Date.now());
-      }
+        },
+        Math.max(0, due - Date.now()),
+      );
     }
 
     const msg: ServerMessage = { type: 'state', state };

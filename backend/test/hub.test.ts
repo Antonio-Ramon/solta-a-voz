@@ -246,6 +246,7 @@ describe('Apresentação', () => {
     await hub.handle(stage, { type: 'song:ended', performanceId });
     vi.advanceTimersByTime(RESULTS_MS / 2);
     await hub.handle(ana.conn, { type: 'performance:skip' });
+    expect(stage.state.phase).toBe('playing');
     const second = stage.state.performance!.id;
     await hub.handle(stage, { type: 'song:ended', performanceId: second });
     vi.advanceTimersByTime(RESULTS_MS / 2);
@@ -267,6 +268,17 @@ describe('timers da Festa', () => {
     hub.disconnect(ana.conn);
     vi.advanceTimersByTime(HOST_GRACE_MS - 1);
     expect(stage.state.guests[0]!.isHost).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(stage.state.guests.find((g) => g.id === bia.guestId)!.isHost).toBe(true);
+  });
+
+  it('não perde a troca se chega mensagem com o prazo vencido antes do timer', async () => {
+    const { stage, code } = await openStage();
+    const ana = await join(code, 'Ana');
+    const bia = await join(code, 'Bia');
+    hub.disconnect(ana.conn);
+    vi.setSystemTime(Date.now() + HOST_GRACE_MS + 1); // o relógio passa, o timer ainda não rodou
+    await hub.handle(bia.conn, { type: 'request:set', video: VIDEO });
     vi.advanceTimersByTime(1);
     expect(stage.state.guests.find((g) => g.id === bia.guestId)!.isHost).toBe(true);
   });
