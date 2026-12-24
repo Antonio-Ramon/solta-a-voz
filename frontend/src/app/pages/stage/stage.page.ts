@@ -8,6 +8,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -15,7 +16,9 @@ import type { ClientMessage, ErrorCode, ServerMessage } from '@solta-a-voz/share
 import { errorMessage } from '../../realtime/error-messages';
 import { PartySocketService } from '../../realtime/party-socket.service';
 import { PodiumComponent } from '../party/podium.component';
+import { ConfettiComponent } from './confetti.component';
 import { QrCodeComponent } from './qr-code.component';
+import { ReactionLayerComponent } from './reaction-layer.component';
 import { ResultsCardComponent } from './results-card.component';
 import { StageSidebarComponent } from './stage-sidebar.component';
 import { YoutubePlayerComponent } from './youtube-player.component';
@@ -29,8 +32,10 @@ const ERROR_BANNER_MS = 4000;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    ConfettiComponent,
     PodiumComponent,
     QrCodeComponent,
+    ReactionLayerComponent,
     ResultsCardComponent,
     StageSidebarComponent,
     YoutubePlayerComponent,
@@ -130,6 +135,9 @@ const ERROR_BANNER_MS = 4000;
               [title]="state.performance!.song.title"
               [score]="state.performance!.score ?? 0"
             />
+            @if ((state.performance!.score ?? 0) > 0) {
+              <app-confetti />
+            }
           }
           @case ('ended') {
             <h1>A festa acabou. Obrigado por cantar!</h1>
@@ -137,6 +145,8 @@ const ERROR_BANNER_MS = 4000;
             <a class="btn-secondary" routerLink="/">Ir para a tela inicial</a>
           }
         }
+
+        <app-reaction-layer />
       } @else {
         <p class="notice">Abrindo a festa…</p>
       }
@@ -176,6 +186,12 @@ export class StagePage {
     return `${this.connection()}:${state.performance?.id}`;
   });
   protected readonly message = errorMessage;
+  private readonly reactions = viewChild(ReactionLayerComponent);
+  // muda quando troca a Apresentação ou quando a fase deixa de ser `playing`
+  private readonly reactingTo = computed(() => {
+    const state = this.party();
+    return state?.phase === 'playing' ? state.performance?.id : undefined;
+  });
 
   protected playerReady = false;
   private performanceId = '';
@@ -184,6 +200,10 @@ export class StagePage {
 
   constructor() {
     this.socket.messages$.pipe(takeUntilDestroyed()).subscribe((msg) => this.receive(msg));
+    effect(() => {
+      this.reactingTo();
+      untracked(() => this.reactions()?.clear());
+    });
     effect((onCleanup) => {
       if (!this.performanceKey()) return;
       this.performanceId = untracked(() => this.party()!.performance!.id);
@@ -253,6 +273,9 @@ export class StagePage {
 
   private receive(msg: ServerMessage): void {
     switch (msg.type) {
+      case 'reaction':
+        if (this.party()?.phase === 'playing') this.reactions()?.add(msg);
+        break;
       case 'stage:ready':
         this.code = msg.code;
         // troca a URL sem passar pelo router: o componente continua o mesmo

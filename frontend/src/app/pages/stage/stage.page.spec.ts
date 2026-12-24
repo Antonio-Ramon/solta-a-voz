@@ -5,6 +5,9 @@ import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import type { ClientMessage, PartyState, ServerMessage } from '@solta-a-voz/shared';
 import { WEB_SOCKET } from '../../realtime/party-socket.service';
+import { ConfettiComponent } from './confetti.component';
+import { fakeRenderer } from './fake-renderer';
+import { RENDERER_FACTORY } from './overlay';
 import { QrCodeComponent } from './qr-code.component';
 import { StagePage } from './stage.page';
 import { YoutubePlayerComponent } from './youtube-player.component';
@@ -108,7 +111,11 @@ describe('StagePage', () => {
     // jsdom não implementa canvas
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: WEB_SOCKET, useValue: FakeSocket }],
+      providers: [
+        provideRouter([]),
+        { provide: WEB_SOCKET, useValue: FakeSocket },
+        { provide: RENDERER_FACTORY, useValue: () => null },
+      ],
     });
     TestBed.overrideComponent(StagePage, {
       remove: { imports: [YoutubePlayerComponent] },
@@ -325,6 +332,43 @@ describe('StagePage', () => {
     receive({ type: 'error', code: 'party_not_found' });
     expect((fixture.nativeElement as HTMLElement).querySelector('a[href="/"]')).not.toBeNull();
     expect(text()).not.toContain('Ranking');
+  });
+
+  const clap: ServerMessage = {
+    type: 'reaction',
+    guestName: 'Bia',
+    emoji: '👏',
+    positive: true,
+  };
+
+  it('mostra Reações só em playing e limpa ao mudar de Apresentação ou de fase', () => {
+    open(state());
+    receive(clap);
+    expect(text()).not.toContain('Bia');
+    receive({ type: 'state', state: playing() });
+    receive(clap);
+    expect(text()).toContain('👏 Bia');
+    receive({ type: 'state', state: playing() });
+    expect(text()).toContain('👏 Bia');
+    receive({ type: 'state', state: playing('p2') });
+    expect(text()).not.toContain('Bia');
+    receive(clap);
+    receive({ type: 'state', state: state() });
+    expect(text()).not.toContain('Bia');
+  });
+
+  it('confete só no resultado com Nota maior que zero', () => {
+    const confetti = () => fixture.debugElement.query(By.directive(ConfettiComponent));
+    const results = (score: number) =>
+      state({ phase: 'results', performance: { id: 'p1', guestId: 'g1', song, score } });
+    open(results(0));
+    expect(confetti()).toBeNull();
+    receive({ type: 'state', state: results(-1) });
+    expect(confetti()).toBeNull();
+    receive({ type: 'state', state: results(2) });
+    expect(confetti()).not.toBeNull();
+    receive({ type: 'state', state: state() });
+    expect(confetti()).toBeNull();
   });
 
   it('fecha a conexão ao sair', () => {
