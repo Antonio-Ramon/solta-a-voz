@@ -55,6 +55,22 @@ Um único serviço atende o front, a API e o WebSocket, na porta 3000 por padrã
 
 **Instância única:** as festas vivem só na memória do processo. Reiniciar ou reimplantar apaga todas as festas em andamento, e não dá para rodar mais de uma instância ([ADR 0001](docs/adr/0001-servico-unico-com-estado-em-memoria.md)).
 
+## Deploy
+
+O destino é o Cloud Run, com um serviço só. É preciso um projeto no Google Cloud com faturamento ativado.
+
+```bash
+gcloud run deploy solta-a-voz --source . --region us-central1 \
+  --allow-unauthenticated --min-instances 0 --max-instances 1 \
+  --cpu 1 --memory 512Mi --concurrency 250 --timeout 3600
+```
+
+- A região precisa ser uma das cobertas pela faixa gratuita.
+- `--max-instances 1` é obrigatório, porque o estado fica em memória.
+- O Cloud Run corta o WebSocket em até 60 minutos, e o cliente reconecta sozinho.
+- A primeira visita depois de um período parado espera a instância subir.
+- Com mínimo 0, a Festa some poucos minutos depois que todos desconectam.
+
 ## Testes
 
 ```bash
