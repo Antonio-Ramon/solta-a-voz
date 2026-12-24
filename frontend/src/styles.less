@@ -70,6 +70,33 @@ input {
   }
 }
 
+.field {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border: 2px solid @field-line;
+  border-radius: 1rem;
+  background: @panel-2;
+  color: @text;
+}
+
+.btn-secondary {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 2px solid @field-line;
+  border-radius: 999px;
+  background: @panel-2;
+  color: @text;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
