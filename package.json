@@ -9,6 +9,6 @@
     "build": "npm run build -w frontend",
     "start": "npm start -w backend",
     "dev:back": "npm run dev -w backend",
-    "dev:front": "npm start -w frontend"
+    "dev:front": "npm start -w frontend --"
   }
 }

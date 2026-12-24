@@ -44,11 +44,18 @@ function serveFrontend(app: Express, staticDir: string): void {
       },
     }),
   );
+  // o upgrade do WebSocket não passa pelo Express; aqui só chega HTTP comum
+  app.get('/ws', (_req, res) => {
+    res.status(426).type('text').send('Upgrade Required');
+  });
   app.use((req, res, next) => {
-    if (req.method !== 'GET' || path.posix.extname(req.path)) {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || path.posix.extname(req.path)) {
       next();
       return;
     }
-    res.sendFile('index.html', { root: staticDir, headers: noCache });
+    res.sendFile('index.html', { root: staticDir, headers: noCache }, (error) => {
+      // sem o callback, o Express responde com o caminho absoluto do servidor
+      if (error && !res.headersSent) res.status(404).type('text').send('Not Found');
+    });
   });
 }

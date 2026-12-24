@@ -68,6 +68,28 @@ describe('createApp com staticDir', () => {
     expect(sibling.text).not.toContain('segredo');
   });
 
+  it.each(['/', '/festa/AB2C'])('responde HEAD %s', async (url) => {
+    const res = await request(app).head(url);
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('pede upgrade em GET /ws por HTTP comum', async () => {
+    const res = await request(app).get('/ws');
+    expect(res.status).toBe(426);
+    expect(res.text).not.toContain('<app-root>');
+  });
+
+  it('sem index.html, devolve 404 sem revelar o caminho', async () => {
+    const empty = path.join(root, 'vazio');
+    mkdirSync(empty);
+    const broken = createApp({ config: { port: 3000, staticDir: empty }, youtube });
+    const res = await request(broken).get('/');
+    expect(res.status).toBe(404);
+    expect(res.text).not.toContain('vazio');
+    expect(res.text).not.toContain('ENOENT');
+  });
+
   it('com staticDir null, GET / devolve 404', async () => {
     const bare = createApp({ config: { port: 3000, staticDir: null }, youtube });
     expect((await request(bare).get('/')).status).toBe(404);
