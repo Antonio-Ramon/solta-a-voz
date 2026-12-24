@@ -6,7 +6,6 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import type { ClientMessage, PartyState, ServerMessage } from '@solta-a-voz/shared';
 import { WEB_SOCKET } from '../../realtime/party-socket.service';
 import { ConfettiComponent } from './confetti.component';
-import { fakeRenderer } from './fake-renderer';
 import { RENDERER_FACTORY } from './overlay';
 import { QrCodeComponent } from './qr-code.component';
 import { StagePage } from './stage.page';

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { BufferGeometry, PointsMaterial } from 'three';
 import { ConfettiComponent } from './confetti.component';
-import { fakeRenderer } from './fake-renderer';
+import { fakeRenderer } from './fake-renderer.spec-helper';
 import { RENDERER_FACTORY } from './overlay';
 
 describe('ConfettiComponent', () => {

@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SpriteMaterial, Texture } from 'three';
-import { fakeRenderer } from './fake-renderer';
+import { fakeRenderer } from './fake-renderer.spec-helper';
 import { RENDERER_FACTORY } from './overlay';
-import { ReactionLayerComponent } from './reaction-layer.component';
+import { pillCenterX, ReactionLayerComponent } from './reaction-layer.component';
 
 const reaction = { guestName: '<b>Ana</b>', emoji: '👏', positive: true };
 
@@ -117,5 +117,45 @@ describe('ReactionLayerComponent', () => {
     window.dispatchEvent(new Event('resize'));
     expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
     expect(renderer.setSize).toHaveBeenLastCalledWith(640, 360);
+  });
+
+  it('sem roundRect no canvas (TV antiga) usa rect e não lança', () => {
+    const ctx = {
+      measureText: () => ({ width: 100 }),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillText: vi.fn(),
+    };
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
+      ctx as unknown as CanvasRenderingContext2D,
+    );
+    create();
+    expect(add).not.toThrow();
+    expect(ctx.rect).toHaveBeenCalled();
+  });
+
+  it('a pílula fica a 4% ou mais das bordas da tela', () => {
+    expect(pillCenterX(0, 1000, 200) - 100).toBe(40);
+    expect(pillCenterX(0.999999, 1000, 200) + 100).toBeCloseTo(960, 2);
+    expect(pillCenterX(0.5, 1000, 200)).toBe(500);
+    // pílula que não cabe na área segura fica no centro
+    expect(pillCenterX(0, 400, 390)).toBe(200);
+  });
+
+  it('com o loop parado (aba escondida), add libera os vencidos e aceita a nova', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    const texture = vi.spyOn(Texture.prototype, 'dispose');
+    create();
+    for (let i = 0; i < 40; i++) add();
+    wait(3001);
+    expect(texture).not.toHaveBeenCalled();
+    add();
+    expect(renderer.render).not.toHaveBeenCalled();
+    expect(texture).toHaveBeenCalledTimes(40);
+    // a nova entrou: é a única que sobra para descartar
+    fixture.componentInstance.clear();
+    expect(texture).toHaveBeenCalledTimes(41);
   });
 });

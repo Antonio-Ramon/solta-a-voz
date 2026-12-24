@@ -36,7 +36,9 @@ function drawPill({ emoji, guestName, positive }: FlyingReaction): HTMLCanvasEle
   canvas.width = width;
 
   ctx.beginPath();
-  ctx.roundRect(4, 4, width - 8, PILL_HEIGHT - 8, PILL_HEIGHT / 2);
+  // TV antiga (antes do Chrome 99 / Safari 16) não tem roundRect: pílula de canto reto
+  if (ctx.roundRect) ctx.roundRect(4, 4, width - 8, PILL_HEIGHT - 8, PILL_HEIGHT / 2);
+  else ctx.rect(4, 4, width - 8, PILL_HEIGHT - 8);
   ctx.fillStyle = 'rgba(23, 13, 43, 0.88)';
   ctx.fill();
   ctx.lineWidth = 6;
@@ -50,6 +52,11 @@ function drawPill({ emoji, guestName, positive }: FlyingReaction): HTMLCanvasEle
   ctx.font = NAME_FONT;
   ctx.fillText(name, NAME_X, PILL_HEIGHT / 2 + 4);
   return canvas;
+}
+
+/** Centro da pílula para `x` em [0, 1), a 4% ou mais das bordas: a TV corta a beirada (overscan). */
+export function pillCenterX(x: number, width: number, pillWidth: number): number {
+  return width / 2 + (x - 0.5) * Math.max(0, width * 0.92 - pillWidth);
 }
 
 @Component({
@@ -149,7 +156,7 @@ export class ReactionLayerComponent {
       const rise = item.positive ? progress : 1 - progress;
       sprite.scale.set(pillWidth, pillHeight, 1);
       sprite.position.set(
-        pillWidth / 2 + item.x * (width - pillWidth),
+        pillCenterX(item.x, width, pillWidth),
         pillHeight / 2 + rise * (height - pillHeight),
         0,
       );
