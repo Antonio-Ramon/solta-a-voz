@@ -1,0 +1,14 @@
+{
+  "name": "solta-a-voz",
+  "private": true,
+  "type": "module",
+  "workspaces": ["shared", "backend", "frontend"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build -w frontend",
+    "start": "npm start -w backend",
+    "dev:back": "npm run dev -w backend",
+    "dev:front": "npm start -w frontend"
+  }
+}
