@@ -40,6 +40,6 @@ describe('HomePage', () => {
   it('abre a festa no Telão', async () => {
     const { el, navigate } = await render();
     el.querySelector<HTMLButtonElement>('button[type=button]')!.click();
-    expect(navigate).toHaveBeenCalledWith(['/tv', 'nova']);
+    expect(navigate).toHaveBeenCalledWith(['/tv', 'nova'], { state: { opened: true } });
   });
 });

@@ -87,10 +87,12 @@ describe('StagePage', () => {
     fixture.detectChanges();
   };
 
-  function create(code: string) {
+  function create(code: string, historyState?: object) {
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: { snapshot: { paramMap: convertToParamMap({ code }) } },
     });
+    // o TestBed troca o histórico do navegador por um falso
+    TestBed.inject(Location).replaceState(`/tv/${code}`, '', historyState);
     fixture = TestBed.createComponent(StagePage);
     fixture.detectChanges();
   }
@@ -149,6 +151,19 @@ describe('StagePage', () => {
     click();
     socket().open();
     expect(socket().sent).toEqual([{ type: 'stage:open', code: 'AB2C' }]);
+  });
+
+  it('com a marca do clique na tela inicial abre sozinho, sem botão', () => {
+    create('nova', { opened: true });
+    const location = TestBed.inject(Location);
+    expect((fixture.nativeElement as HTMLElement).querySelector('button')).toBeNull();
+    // consumida na hora: um reload não repete a abertura
+    expect(location.getState()).toBeNull();
+    socket().open();
+    expect(socket().sent).toEqual([{ type: 'stage:open' }]);
+    receive({ type: 'stage:ready', code: 'XY23' });
+    expect(location.path()).toBe('/tv/XY23');
+    expect(location.getState()).toBeNull();
   });
 
   it('parado: QR Code, código, Ranking e convite, sem player', () => {

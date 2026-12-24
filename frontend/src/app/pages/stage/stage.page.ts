@@ -204,6 +204,12 @@ export class StagePage {
       this.reactingTo();
       untracked(() => this.reactions()?.clear());
     });
+    // veio do clique na tela inicial: abre sem pedir outro
+    if ((this.location.getState() as { opened?: boolean } | null)?.opened) {
+      // apaga a marca, que sobreviveria a um reload
+      this.location.replaceState(this.location.path());
+      this.open();
+    }
     effect((onCleanup) => {
       if (!this.performanceKey()) return;
       this.performanceId = untracked(() => this.party()!.performance!.id);

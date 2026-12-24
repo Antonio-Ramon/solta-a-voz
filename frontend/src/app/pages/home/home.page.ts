@@ -33,7 +33,8 @@ export class HomePage {
   protected readonly valid = computed(() => this.code().length === 4);
 
   protected openStage(): void {
-    void this.router.navigate(['/tv', 'nova']);
+    // a marca avisa o Telão que o clique já aconteceu
+    void this.router.navigate(['/tv', 'nova'], { state: { opened: true } });
   }
 
   protected join(event: Event): void {
