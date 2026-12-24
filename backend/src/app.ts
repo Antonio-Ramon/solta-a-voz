@@ -1,3 +1,4 @@
+import path from 'node:path';
 import express, { type Express } from 'express';
 import type { Config } from './config.js';
 import type { YouTube } from './youtube.js';
@@ -7,7 +8,7 @@ export interface AppDeps {
   youtube: YouTube;
 }
 
-export function createApp({ youtube }: AppDeps): Express {
+export function createApp({ config, youtube }: AppDeps): Express {
   const app = express();
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -25,5 +26,29 @@ export function createApp({ youtube }: AppDeps): Express {
       res.status(502).json({ error: 'search_failed' });
     }
   });
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
+  if (config.staticDir) serveFrontend(app, config.staticDir);
   return app;
+}
+
+/** Serve o build do Angular; rotas sem extensão caem no index.html, que o Angular roteia. */
+function serveFrontend(app: Express, staticDir: string): void {
+  // O index.html não pode ficar em cache, senão um deploy novo não é percebido.
+  const noCache = { 'Cache-Control': 'no-cache' };
+  app.use(
+    express.static(staticDir, {
+      setHeaders: (res, file) => {
+        if (path.basename(file) === 'index.html') res.set(noCache);
+      },
+    }),
+  );
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || path.posix.extname(req.path)) {
+      next();
+      return;
+    }
+    res.sendFile('index.html', { root: staticDir, headers: noCache });
+  });
 }

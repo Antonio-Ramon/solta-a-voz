@@ -2,8 +2,6 @@
 
 Karaokê de festa no navegador. Uma tela grande (o **Telão**) toca os vídeos do YouTube, e os celulares de quem está na festa servem para escolher música, entrar na fila e reagir a quem canta.
 
-> **Estado do projeto:** fase de desenho. As decisões estão documentadas; o código ainda não foi escrito.
-
 ## Como funciona
 
 1. Alguém abre o site na TV ou no notebook e clica em "Abrir a festa no Telão". O Telão mostra um QR Code e um código de 4 caracteres.
@@ -23,19 +21,51 @@ Karaokê de festa no navegador. Uma tela grande (o **Telão**) toca os vídeos d
 
 Cada Convidado tem 5 Reações por Apresentação. A Nota é a soma das Reações e pode ficar negativa.
 
-## Stack
+## Requisitos
 
-- **Monorepo:** npm workspaces com `shared`, `backend` e `frontend`.
-- **Frontend:** Angular 22 (signals, Less), three.js para as animações do Telão.
-- **Backend:** Express 5 em TypeScript, zod, WebSocket com `ws`.
-- **Sem banco de dados:** as festas vivem na memória do servidor.
-- **Testes:** vitest.
+Node 24.
+
+```bash
+npm install
+```
+
+## Desenvolvimento
+
+Em dois terminais:
+
+```bash
+npm run dev:back
+npm run dev:front
+```
+
+Para testar com um celular de verdade, rode `npm run dev:front -- --host 0.0.0.0` e abra o Telão pelo endereço da máquina na rede local, para que o QR Code aponte para ele.
+
+## Produção
+
+```bash
+npm run build && npm start
+```
+
+Um único serviço atende o front, a API e o WebSocket, na porta 3000 por padrão.
+
+| Variável | Para quê |
+| --- | --- |
+| `PORT` | Porta do servidor (padrão: 3000). |
+| `STATIC_DIR` | Pasta do build do front (padrão: `frontend/dist/frontend/browser`). Caminho relativo vale a partir de `backend/`, onde o `npm start` roda. |
+
+**Instância única:** as festas vivem só na memória do processo. Reiniciar ou reimplantar apaga todas as festas em andamento, e não dá para rodar mais de uma instância ([ADR 0001](docs/adr/0001-servico-unico-com-estado-em-memoria.md)).
+
+## Testes
+
+```bash
+npm test
+npm run typecheck
+```
 
 ## Documentação
 
-- [`docs/briefing.md`](docs/briefing.md): a especificação completa, com todas as decisões de produto e técnicas.
-- [`GLOSSARY.md`](GLOSSARY.md): o vocabulário do projeto. O código usa esses termos.
-- [`docs/adr/`](docs/adr/): decisões de arquitetura difíceis de reverter.
+- [`docs/briefing.md`](docs/briefing.md): a especificação do produto.
+- [`GLOSSARY.md`](GLOSSARY.md): o vocabulário do projeto.
 
 ## Inspiração
 

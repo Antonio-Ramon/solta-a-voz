@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { PartyHub } from './party/hub.js';
@@ -13,6 +15,14 @@ try {
   console.error(error.message);
   process.exit(1);
 }
+
+// Sem STATIC_DIR, usa o build do front deste repositório, se ele existir.
+const builtFrontend = path.resolve(import.meta.dirname, '../../frontend/dist/frontend/browser');
+config.staticDir = config.staticDir
+  ? path.resolve(config.staticDir)
+  : existsSync(builtFrontend)
+    ? builtFrontend
+    : null;
 
 const youtube = createYouTube();
 const server = http.createServer(createApp({ config, youtube }));
