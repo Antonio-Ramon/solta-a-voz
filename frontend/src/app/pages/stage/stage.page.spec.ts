@@ -42,7 +42,9 @@ class FakeSocket {
 class FakePlayer {
   readonly videoId = input.required<string>();
   readonly playToken = input.required<string>();
+  readonly ready = output<void>();
   readonly started = output<void>();
+  readonly blocked = output<void>();
   readonly ended = output<void>();
   readonly failed = output<void>();
 }
@@ -182,14 +184,84 @@ describe('StagePage', () => {
     expect(text()).not.toContain('Pulando');
   });
 
-  it('player que não começa em 15 s envia song:error', () => {
+  const NOTICE = 'Clique no vídeo para começar';
+
+  /** Monta o player da Apresentação em andamento e esquece o que já foi enviado. */
+  function mountPlayer() {
     open(playing());
     wait(5000);
     socket().sent = [];
+    return player()!;
+  }
+
+  it('player que nunca fica pronto em 15 s envia song:error', () => {
+    mountPlayer();
     wait(14999);
     expect(socket().sent).toEqual([]);
     wait(1);
     expect(socket().sent).toEqual([{ type: 'song:error', performanceId: 'p1' }]);
+  });
+
+  it('player pronto mas parado aos 15 s pede o clique, sem pular', () => {
+    const fake = mountPlayer();
+    fake.ready.emit();
+    wait(20000);
+    expect(text()).toContain(NOTICE);
+    expect(text()).not.toContain('Pulando');
+    expect(socket().sent).toEqual([]);
+    fake.started.emit();
+    fixture.detectChanges();
+    expect(text()).not.toContain(NOTICE);
+  });
+
+  it('autoplay bloqueado pede o clique e cancela o prazo', () => {
+    const fake = mountPlayer();
+    fake.blocked.emit();
+    wait(20000);
+    expect(text()).toContain(NOTICE);
+    expect(socket().sent).toEqual([]);
+    fake.started.emit();
+    fixture.detectChanges();
+    expect(text()).not.toContain(NOTICE);
+    expect(player()).toBe(fake);
+  });
+
+  it('erro real depois do aviso ainda envia song:error e tira o aviso', () => {
+    const fake = mountPlayer();
+    fake.blocked.emit();
+    fake.failed.emit();
+    fixture.detectChanges();
+    expect(socket().sent).toEqual([{ type: 'song:error', performanceId: 'p1' }]);
+    expect(text()).not.toContain(NOTICE);
+  });
+
+  it('outro state da mesma Apresentação não reinicia a contagem nem o player', () => {
+    const changed = { ...playing(), guests: [] };
+    open(playing());
+    wait(3000);
+    receive({ type: 'state', state: changed });
+    wait(2000);
+    const fake = player();
+    expect(fake).toBeDefined();
+    receive({ type: 'state', state: playing() });
+    expect(player()).toBe(fake);
+  });
+
+  it('p1 para p2 direto destrói o player e conta de novo', () => {
+    mountPlayer();
+    receive({ type: 'state', state: playing('p2') });
+    expect(player()).toBeUndefined();
+    expect(text()).toContain('Prepare-se');
+    wait(5000);
+    expect(player()!.playToken()).toContain('p2');
+  });
+
+  it('sair de playing durante a contagem não monta player', () => {
+    open(playing());
+    wait(3000);
+    receive({ type: 'state', state: state() });
+    wait(10000);
+    expect(player()).toBeUndefined();
   });
 
   it('sair de playing desmonta o player e cancela o prazo', () => {
@@ -227,6 +299,16 @@ describe('StagePage', () => {
     receive({ type: 'stage:replaced' });
     expect(text()).toContain('O Telão foi aberto em outro lugar.');
     expect(player()).toBeUndefined();
+  });
+
+  it('voltar a um Telão substituído mostra o botão de novo', () => {
+    open(state());
+    receive({ type: 'stage:replaced' });
+    fixture.destroy();
+    fixture = TestBed.createComponent(StagePage);
+    fixture.detectChanges();
+    expect(text()).toContain('Retomar a festa');
+    expect(text()).not.toContain('outro lugar');
   });
 
   it('Festa sumida: avisa, oferece a tela inicial e não mostra o estado antigo', () => {

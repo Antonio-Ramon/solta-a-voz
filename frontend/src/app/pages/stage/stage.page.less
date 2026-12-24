@@ -116,11 +116,28 @@ li {
 }
 
 .video {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
   min-height: 0;
   background: #000;
+}
+
+// fora do player, para não cobrir o vídeo
+.needs-click {
+  padding: 2vh 2vw;
+  background: @gold;
+  color: @bg;
+  font-family: @font-title;
+  font-size: clamp(2rem, 4vw, 5rem);
+  font-weight: 800;
+  text-align: center;
+}
+
+app-youtube-player {
+  flex: 1;
+  min-height: 0;
 }
 
 .countdown {

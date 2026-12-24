@@ -7,12 +7,15 @@ declare namespace YT {
     videoId: string;
     playerVars: Record<string, number>;
     events: {
+      onReady(event: { target: Player }): void;
+      onAutoplayBlocked(): void;
       onStateChange(event: { data: number }): void;
       onError(): void;
     };
   }
   interface Player {
     destroy(): void;
+    playVideo(): void;
   }
 }
 

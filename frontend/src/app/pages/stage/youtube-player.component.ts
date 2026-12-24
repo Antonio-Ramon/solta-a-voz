@@ -11,6 +11,7 @@ import {
 // valores de YT.PlayerState
 const ENDED = 0;
 const PLAYING = 1;
+const LOAD_TIMEOUT_MS = 15000;
 
 // o script é carregado uma vez por página
 let api: Promise<void> | undefined;
@@ -18,18 +19,24 @@ let api: Promise<void> | undefined;
 function loadApi(): Promise<void> {
   if (window.YT?.Player) return Promise.resolve();
   return (api ??= new Promise((resolve, reject) => {
-    const previous = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      previous?.();
-      resolve();
-    };
     const script = document.createElement('script');
     script.src = 'https://www.youtube.com/iframe_api';
-    // falha de rede: a próxima Apresentação tenta de novo
-    script.onerror = () => {
+    // falha ou silêncio: não guarda a promessa, a próxima Apresentação tenta de novo
+    const fail = () => {
+      clearTimeout(timeout);
       api = undefined;
+      // um YT pela metade impediria o script de carregar outra vez
+      delete window.YT;
       script.remove();
       reject();
+    };
+    const timeout = setTimeout(fail, LOAD_TIMEOUT_MS);
+    script.onerror = fail;
+    const previous = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      clearTimeout(timeout);
+      previous?.();
+      resolve();
     };
     document.head.append(script);
   }));
@@ -56,7 +63,11 @@ export class YoutubePlayerComponent {
   readonly videoId = input.required<string>();
   /** Muda a cada Apresentação e força o recomeço, mesmo com o mesmo vídeo. */
   readonly playToken = input.required<string>();
+  /** O iframe carregou. */
+  readonly ready = output<void>();
   readonly started = output<void>();
+  /** O navegador barrou o som automático. */
+  readonly blocked = output<void>();
   readonly ended = output<void>();
   readonly failed = output<void>();
 
@@ -80,6 +91,14 @@ export class YoutubePlayerComponent {
             videoId,
             playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1 },
             events: {
+              onReady: ({ target }) => {
+                if (dead) return;
+                this.ready.emit();
+                target.playVideo();
+              },
+              onAutoplayBlocked: () => {
+                if (!dead) this.blocked.emit();
+              },
               onStateChange: ({ data }) => {
                 if (dead) return;
                 if (data === PLAYING) this.started.emit();

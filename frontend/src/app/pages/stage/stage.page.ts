@@ -38,7 +38,7 @@ const ERROR_BANNER_MS = 4000;
   styleUrl: './stage.page.less',
   template: `
     <main>
-      @if (socket.replaced()) {
+      @if (opened() && socket.replaced()) {
         <p class="notice" role="alert">O Telão foi aberto em outro lugar.</p>
       } @else if (gone(); as error) {
         <p class="notice" role="alert">{{ message(error) }}</p>
@@ -92,11 +92,16 @@ const ERROR_BANNER_MS = 4000;
           @case ('playing') {
             <div class="playing">
               <section class="video">
+                @if (needsClick()) {
+                  <p class="needs-click" role="alert">Clique no vídeo para começar</p>
+                }
                 @if (step() === 'player') {
                   <app-youtube-player
                     [videoId]="state.performance!.song.videoId"
                     [playToken]="performanceKey()!"
-                    (started)="clearStartTimer()"
+                    (ready)="playerReady = true"
+                    (started)="stopWaiting()"
+                    (blocked)="askForClick()"
                     (ended)="report('song:ended')"
                     (failed)="fail()"
                   />
@@ -146,6 +151,7 @@ export class StagePage {
   protected readonly gone = signal<ErrorCode | null>(null);
   protected readonly skipping = signal(false);
   protected readonly step = signal<'countdown' | 'player' | 'done'>('countdown');
+  protected readonly needsClick = signal(false);
   // muda a cada (re)conexão: a Apresentação em andamento recomeça
   private readonly connection = signal(0);
 
@@ -168,6 +174,7 @@ export class StagePage {
   });
   protected readonly message = errorMessage;
 
+  protected playerReady = false;
   private performanceId = '';
   private startTimer: ReturnType<typeof setTimeout> | undefined;
   private bannerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -178,13 +185,19 @@ export class StagePage {
       if (!this.performanceKey()) return;
       this.performanceId = untracked(() => this.party()!.performance!.id);
       this.step.set('countdown');
+      this.needsClick.set(false);
       const countdown = setTimeout(() => {
         this.step.set('player');
-        this.startTimer = setTimeout(() => this.fail(), START_TIMEOUT_MS);
+        this.playerReady = false;
+        // carregou e está parado: falta um clique; nem carregou: é erro
+        this.startTimer = setTimeout(
+          () => (this.playerReady ? this.askForClick() : this.fail()),
+          START_TIMEOUT_MS,
+        );
       }, COUNTDOWN_MS);
       onCleanup(() => {
         clearTimeout(countdown);
-        this.clearStartTimer();
+        clearTimeout(this.startTimer);
       });
     });
     inject(DestroyRef).onDestroy(() => {
@@ -200,15 +213,21 @@ export class StagePage {
     this.socket.connect(() => this.hello());
   }
 
-  protected clearStartTimer(): void {
+  protected stopWaiting(): void {
     clearTimeout(this.startTimer);
+    this.needsClick.set(false);
+  }
+
+  protected askForClick(): void {
+    clearTimeout(this.startTimer);
+    this.needsClick.set(true);
   }
 
   /** No máximo um aviso por Apresentação: depois dele o player sai da tela. */
   protected report(type: 'song:ended' | 'song:error'): void {
     if (this.step() !== 'player') return;
     this.step.set('done');
-    this.clearStartTimer();
+    this.stopWaiting();
     this.socket.send({ type, performanceId: this.performanceId });
   }
 
