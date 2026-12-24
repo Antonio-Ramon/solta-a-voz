@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { REACTIONS_PER_PERFORMANCE, type ErrorCode, type PartyState } from '@solta-a-voz/shared';
+import {
+  REACTIONS_PER_PERFORMANCE,
+  type ErrorCode,
+  type PartyState,
+  type PerformanceView,
+  type Phase,
+  type RequestView,
+  type Song,
+} from '@solta-a-voz/shared';
 
 export const HOST_GRACE_MS = 10 * 60 * 1000;
 
@@ -26,10 +34,15 @@ export class Party {
   private readonly guests: Guest[] = [];
   private name: string | null = null;
   private hostId: string | null = null;
+  private phase: Phase = 'idle';
+  private queue: RequestView[] = [];
+  // a Apresentação em andamento (ou em resultado) já saiu da Fila
+  private performance: PerformanceView | null = null;
 
   constructor(readonly code: string) {}
 
   join(name: string, partyName: string | undefined, now: number): { guestId: string; token: string } {
+    this.assertNotEnded();
     const guestName = name.trim();
     if (guestName.length < 1 || guestName.length > 20) throw new PartyError('name_invalid');
     if (this.guests.some((g) => nameKey(g.name) === nameKey(guestName))) {
@@ -64,8 +77,7 @@ export class Party {
   }
 
   disconnect(guestId: string, now: number): void {
-    const guest = this.guests.find((g) => g.id === guestId);
-    if (!guest) throw new PartyError('guest_not_found');
+    const guest = this.requireGuest(guestId);
     guest.connectedSince = null;
     // repetir o disconnect não adia o prazo do Anfitrião
     guest.disconnectedAt ??= now;
@@ -86,11 +98,60 @@ export class Party {
     return this.guests.find((g) => g.id === this.hostId)?.disconnectedAt ?? null;
   }
 
+  setRequest(guestId: string, song: Song): void {
+    this.assertNotEnded();
+    this.requireGuest(guestId);
+    const waiting = this.queue.find((r) => r.guestId === guestId);
+    if (waiting) {
+      waiting.song = song;
+      return;
+    }
+    this.queue.push({ id: randomUUID(), guestId, song });
+    if (this.phase === 'idle') this.startNext();
+  }
+
+  removeRequest(actorId: string, requestId: string): void {
+    this.requireGuest(actorId);
+    const index = this.queue.findIndex((r) => r.id === requestId);
+    if (index < 0) throw new PartyError('request_not_found');
+    if (this.queue[index]!.guestId !== actorId) this.requireHost(actorId);
+    this.queue.splice(index, 1);
+  }
+
+  finishSong(performanceId: string): boolean {
+    if (!this.isPlaying(performanceId)) return false;
+    this.phase = 'results';
+    return true;
+  }
+
+  failSong(performanceId: string): boolean {
+    if (!this.isPlaying(performanceId)) return false;
+    this.startNext();
+    return true;
+  }
+
+  skip(actorId: string): void {
+    this.assertNotEnded();
+    this.requireHost(actorId);
+    if (this.phase !== 'idle') this.startNext();
+  }
+
+  advance(): void {
+    if (this.phase === 'results') this.startNext();
+  }
+
+  end(actorId: string): void {
+    this.requireHost(actorId);
+    this.phase = 'ended';
+    this.queue = [];
+    this.performance = null;
+  }
+
   toState(): PartyState {
     return {
       code: this.code,
       name: this.name,
-      phase: 'idle',
+      phase: this.phase,
       guests: this.guests.map((g) => ({
         id: g.id,
         name: g.name,
@@ -99,9 +160,36 @@ export class Party {
         bestScore: g.bestScore,
         reactionsLeft: REACTIONS_PER_PERFORMANCE,
       })),
-      queue: [],
-      performance: null,
+      queue: this.queue.map((r) => ({ ...r })),
+      performance: this.performance && { ...this.performance },
       ranking: [],
     };
+  }
+
+  private startNext(): void {
+    const request = this.queue.shift();
+    this.performance = request
+      ? { id: randomUUID(), guestId: request.guestId, song: request.song, score: null }
+      : null;
+    this.phase = request ? 'playing' : 'idle';
+  }
+
+  private isPlaying(performanceId: string): boolean {
+    return this.phase === 'playing' && this.performance?.id === performanceId;
+  }
+
+  private assertNotEnded(): void {
+    if (this.phase === 'ended') throw new PartyError('party_ended');
+  }
+
+  private requireGuest(guestId: string): Guest {
+    const guest = this.guests.find((g) => g.id === guestId);
+    if (!guest) throw new PartyError('guest_not_found');
+    return guest;
+  }
+
+  private requireHost(actorId: string): void {
+    this.requireGuest(actorId);
+    if (actorId !== this.hostId) throw new PartyError('forbidden');
   }
 }
