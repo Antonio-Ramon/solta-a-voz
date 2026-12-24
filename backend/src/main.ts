@@ -26,7 +26,20 @@ config.staticDir = config.staticDir
 
 const youtube = createYouTube();
 const server = http.createServer(createApp({ config, youtube }));
-attachWebSocket(server, new PartyHub({ youtube }));
+const hub = new PartyHub({ youtube });
+const wss = attachWebSocket(server, hub);
 server.listen(config.port, () => {
   console.log(`Ouvindo na porta ${config.port}`);
 });
+
+// O Cloud Run manda SIGTERM a cada redução de instância.
+function shutdown(): void {
+  setTimeout(() => process.exit(0), 5000).unref();
+  server.close(() => process.exit(0));
+  // antes de fechar os sockets, para o 'close' deles não reagendar timers
+  hub.dispose();
+  // server.close() não encerra WebSockets; 1001 = servidor saindo
+  for (const socket of wss.clients) socket.close(1001);
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);

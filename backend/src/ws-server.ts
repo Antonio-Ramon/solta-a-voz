@@ -9,7 +9,7 @@ export function attachWebSocket(
   server: http.Server,
   hub: PartyHub,
   heartbeatMs = HEARTBEAT_MS,
-): void {
+): WebSocketServer {
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
   // quem não respondeu ao ping anterior caiu sem fechar o TCP (celular dormindo)
   const pending = new WeakSet<WebSocket>();
@@ -41,4 +41,5 @@ export function attachWebSocket(
     // sem este ouvinte, um frame inválido derrubaria o processo; o `ws` já fecha o socket
     socket.on('error', () => {});
   });
+  return wss;
 }

@@ -19,4 +19,6 @@ ENV NODE_ENV=production
 # Absoluto: o servidor roda a partir de backend/.
 ENV STATIC_DIR=/app/frontend/dist/frontend/browser
 USER node
-CMD ["npm", "start", "-w", "backend"]
+WORKDIR /app/backend
+# Sem npm no meio: o SIGTERM chega direto no servidor.
+CMD ["node", "--import", "tsx", "src/main.ts"]
