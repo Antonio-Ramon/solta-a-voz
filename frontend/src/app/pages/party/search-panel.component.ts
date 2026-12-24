@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  effect,
   inject,
   input,
   output,
@@ -116,6 +117,8 @@ export class SearchPanelComponent {
 
   /** Vídeo do Pedido atual, marcado na lista. */
   readonly chosenVideoId = input<string>();
+  /** Muda quando um Pedido é aceito: só então o link colado sai do campo. */
+  readonly acceptedKey = input<string>();
   /** Id do vídeo escolhido ou link colado. */
   readonly pick = output<string>();
   readonly searched = output<void>();
@@ -123,6 +126,17 @@ export class SearchPanelComponent {
   protected readonly loading = signal(false);
   protected readonly failed = signal(false);
   protected readonly results = signal<SearchResult[] | null>(null);
+
+  private sentLink: string | null = null;
+
+  constructor() {
+    effect(() => {
+      if (!this.acceptedKey() || !this.sentLink) return;
+      const input = this.field().nativeElement;
+      if (input.value.trim() === this.sentLink) input.value = '';
+      this.sentLink = null;
+    });
+  }
 
   focus(): void {
     this.field().nativeElement.focus();
@@ -135,8 +149,8 @@ export class SearchPanelComponent {
     if (!text || this.loading()) return;
     // link vai direto para o servidor, que sabe extrair o id
     if (text.startsWith('http')) {
+      this.sentLink = text;
       this.pick.emit(text);
-      input.value = '';
       return;
     }
     this.searched.emit();

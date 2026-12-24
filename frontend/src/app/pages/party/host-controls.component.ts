@@ -18,7 +18,7 @@ import {
       <div>
         @if (confirming()) {
           <p>Encerrar a festa para todo mundo?</p>
-          <button #cancel class="btn-secondary" type="button" (click)="confirming.set(false)">
+          <button #cancel class="btn-secondary" type="button" (click)="cancelEnd()">
             Cancelar
           </button>
           <button class="btn-secondary" type="button" (click)="end.emit()">Sim, encerrar</button>
@@ -26,7 +26,7 @@ import {
           <button class="btn-secondary" type="button" [disabled]="!canSkip()" (click)="skip.emit()">
             Pular
           </button>
-          <button class="btn-secondary" type="button" (click)="confirming.set(true)">
+          <button #opener class="btn-secondary" type="button" (click)="confirming.set(true)">
             Encerrar a festa
           </button>
         }
@@ -53,8 +53,24 @@ export class HostControlsComponent {
   protected readonly confirming = signal(false);
   private readonly cancel = viewChild<ElementRef<HTMLButtonElement>>('cancel');
 
+  private readonly opener = viewChild<ElementRef<HTMLButtonElement>>('opener');
+  private returnFocus = false;
+
   constructor() {
-    // o botão focado some ao pedir confirmação: o foco vai para "Cancelar"
-    effect(() => this.cancel()?.nativeElement.focus());
+    // o botão focado some a cada troca: o foco segue para "Cancelar" e depois volta
+    effect(() => {
+      const cancel = this.cancel();
+      const opener = this.opener();
+      if (cancel) cancel.nativeElement.focus();
+      else if (opener && this.returnFocus) {
+        this.returnFocus = false;
+        opener.nativeElement.focus();
+      }
+    });
+  }
+
+  protected cancelEnd(): void {
+    this.returnFocus = true;
+    this.confirming.set(false);
   }
 }

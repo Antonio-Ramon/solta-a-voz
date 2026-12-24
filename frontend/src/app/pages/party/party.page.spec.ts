@@ -114,6 +114,8 @@ describe('PartyPage', () => {
     fixture.detectChanges();
   }
 
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(() => {
     localStorage.clear();
     FakeSocket.instances = [];
@@ -166,7 +168,6 @@ describe('PartyPage', () => {
     socket = FakeSocket.instances.at(-1)!;
     socket.open();
     expect(socket.sent).toEqual([{ type: 'guest:resume', code: 'AB2C', token: 'tok' }]);
-    vi.useRealTimers();
   });
 
   it('com sessão retoma sem formulário; guest_not_found limpa e volta ao formulário', () => {
@@ -254,12 +255,55 @@ describe('PartyPage', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it('link colado fica no campo até o Pedido ser aceito', () => {
+    enter('g1', state());
+    const field = () => el().querySelector<HTMLInputElement>('#search')!.value;
+    type('#search', 'https://youtu.be/abc');
+    submit('#search');
+    receive({ type: 'error', code: 'video_not_embeddable' });
+    expect(field()).toBe('https://youtu.be/abc');
+    receive({ type: 'state', state: state() });
+    expect(field()).toBe('https://youtu.be/abc');
+    receive({ type: 'state', state: state({ queue: [{ id: 'r1', guestId: 'g1', song }] }) });
+    expect(field()).toBe('');
+    expect(text()).toContain('não deixa tocar fora do YouTube');
+  });
+
+  it('limpa o link quando o Pedido vira a Apresentação na hora', () => {
+    enter('g1', state());
+    type('#search', 'https://youtu.be/abc');
+    submit('#search');
+    receive({ type: 'state', state: playing('g1') });
+    expect(el().querySelector<HTMLInputElement>('#search')!.value).toBe('');
+  });
+
+  it('o erro some na próxima ação do Convidado', () => {
+    enter('g2', playing('g1'));
+    receive({ type: 'error', code: 'no_reactions_left' });
+    expect(text()).toContain('Suas Reações para esta música acabaram.');
+    click('Aplaudir');
+    expect(text()).not.toContain('Suas Reações para esta música acabaram.');
+  });
+
+  it('cancelar o encerramento devolve o foco a "Encerrar a festa"', async () => {
+    enter('g1', state());
+    document.body.appendChild(el());
+    click('Encerrar a festa');
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(button('Cancelar'));
+    click('Cancelar');
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(button('Encerrar a festa'));
+    el().remove();
+  });
+
   it('busca, lista os resultados e pede o escolhido', async () => {
     search.mockResolvedValue([{ ...song, durationLabel: '4:30' }]);
     enter('g1', state());
     type('#search', 'evidências');
     submit('#search');
     expect(button('Buscar')).toBeUndefined();
+    expect(button('Buscando…')!.disabled).toBe(true);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(text()).toContain('4:30');

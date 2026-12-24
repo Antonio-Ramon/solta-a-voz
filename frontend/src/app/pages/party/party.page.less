@@ -30,6 +30,13 @@ a {
   line-height: 1.5rem;
 }
 
+// erro e reconexão ficam visíveis com a página rolada
+main > div[aria-live] {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+}
+
 .banner,
 .error {
   margin: 0;

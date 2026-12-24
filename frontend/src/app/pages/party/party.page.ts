@@ -86,6 +86,7 @@ import { SearchPanelComponent } from './search-panel.component';
           <app-search-panel
             #search
             [chosenVideoId]="myRequest()?.song?.videoId"
+            [acceptedKey]="acceptedKey()"
             (searched)="error.set(null)"
             (pick)="send({ type: 'request:set', video: $event })"
           />
@@ -141,6 +142,13 @@ export class PartyPage {
   protected readonly myRequest = computed(() =>
     this.party()?.queue.find((r) => r.guestId === this.myId()),
   );
+  /** Muda quando o servidor aceita um Pedido meu (na Fila ou já em Apresentação). */
+  protected readonly acceptedKey = computed(() => {
+    const performance = this.party()?.performance;
+    const mine =
+      this.myRequest() ?? (performance?.guestId === this.myId() ? performance : undefined);
+    return mine && `${mine.id}:${mine.song.videoId}`;
+  });
   protected readonly singerName = computed(() => {
     const singerId = this.party()?.performance?.guestId;
     return this.party()?.guests.find((g) => g.id === singerId)?.name;
