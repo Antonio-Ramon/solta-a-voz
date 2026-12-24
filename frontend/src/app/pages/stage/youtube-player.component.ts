@@ -25,8 +25,9 @@ function loadApi(): Promise<void> {
     const fail = () => {
       clearTimeout(timeout);
       api = undefined;
-      // um YT pela metade impediria o script de carregar outra vez
-      delete window.YT;
+      // um YT pela metade impediria o script de carregar outra vez;
+      // zera em vez de apagar: o `var YT` do script não é configurável
+      window.YT = undefined;
       script.remove();
       reject();
     };

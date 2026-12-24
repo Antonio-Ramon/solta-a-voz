@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { YoutubePlayerComponent } from './youtube-player.component';
 
 describe('YoutubePlayerComponent', () => {
-  afterEach(() => delete window.YT);
+  afterEach(() => (window.YT = undefined));
 
   it('não guarda o carregamento que estourou o prazo: o próximo tenta de novo', async () => {
     vi.useFakeTimers();
@@ -22,6 +22,31 @@ describe('YoutubePlayerComponent', () => {
       await vi.advanceTimersByTimeAsync(15000);
       expect(failed).toHaveBeenCalled();
       expect(scripts()).toBe(0);
+    }
+    vi.useRealTimers();
+  });
+
+  it('recarrega mesmo com o YT pela metade, que não pode ser apagado', async () => {
+    vi.useFakeTimers();
+    // como o `var YT` do iframe_api de verdade
+    Object.defineProperty(window, 'YT', {
+      value: { loading: 1 },
+      writable: true,
+      configurable: false,
+    });
+    const scripts = () => document.querySelectorAll('script[src*="iframe_api"]').length;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const fixture = TestBed.createComponent(YoutubePlayerComponent);
+      fixture.componentRef.setInput('videoId', 'v1');
+      fixture.componentRef.setInput('playToken', 'p1');
+      const failed = vi.fn();
+      fixture.componentInstance.failed.subscribe(failed);
+      fixture.detectChanges();
+      expect(scripts()).toBe(1);
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(failed).toHaveBeenCalled();
+      expect(scripts()).toBe(0);
+      expect(window.YT).toBeUndefined();
     }
     vi.useRealTimers();
   });

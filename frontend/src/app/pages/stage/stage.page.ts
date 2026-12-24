@@ -93,7 +93,10 @@ const ERROR_BANNER_MS = 4000;
             <div class="playing">
               <section class="video">
                 @if (needsClick()) {
-                  <p class="needs-click" role="alert">Clique no vídeo para começar</p>
+                  <div class="needs-click" role="alert">
+                    <p>Clique no vídeo para começar</p>
+                    <p class="hint">O Anfitrião também pode pular pelo celular.</p>
+                  </div>
                 }
                 @if (step() === 'player') {
                   <app-youtube-player
@@ -219,6 +222,7 @@ export class StagePage {
   }
 
   protected askForClick(): void {
+    if (this.step() !== 'player') return;
     clearTimeout(this.startTimer);
     this.needsClick.set(true);
   }

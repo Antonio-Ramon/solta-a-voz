@@ -219,6 +219,7 @@ describe('StagePage', () => {
     fake.blocked.emit();
     wait(20000);
     expect(text()).toContain(NOTICE);
+    expect(text()).toContain('O Anfitrião também pode pular pelo celular.');
     expect(socket().sent).toEqual([]);
     fake.started.emit();
     fixture.detectChanges();
@@ -232,6 +233,14 @@ describe('StagePage', () => {
     fake.failed.emit();
     fixture.detectChanges();
     expect(socket().sent).toEqual([{ type: 'song:error', performanceId: 'p1' }]);
+    expect(text()).not.toContain(NOTICE);
+  });
+
+  it('blocked atrasado, depois do erro, não mostra o aviso', () => {
+    const fake = mountPlayer();
+    fake.failed.emit();
+    fake.blocked.emit();
+    fixture.detectChanges();
     expect(text()).not.toContain(NOTICE);
   });
 
