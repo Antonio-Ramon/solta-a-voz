@@ -57,7 +57,21 @@ describe('PartySocketService', () => {
     service.connect(hello);
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function setHidden(hidden: boolean) {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  /** Some da tela por `ms` e volta. */
+  function sleep(ms: number) {
+    setHidden(true);
+    vi.advanceTimersByTime(ms);
+    setHidden(false);
+  }
 
   it('envia hello() ao abrir', () => {
     expect(last().url).toBe(`ws://${location.host}/ws`);
@@ -152,6 +166,80 @@ describe('PartySocketService', () => {
     first.receive({ type: 'state', state });
     expect(service.state()).toBeNull();
     vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('voltar à tela durante o atraso reconecta na hora, com um socket só', () => {
+    last().open();
+    setHidden(true);
+    last().drop();
+    vi.advanceTimersByTime(500);
+    setHidden(false);
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().open();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(last().sent).toEqual([{ type: 'stage:open' }]);
+  });
+
+  it('voltar após 31 s troca o socket que ainda parece aberto', () => {
+    const old = last();
+    old.open();
+    sleep(31_000);
+    expect(old.readyState).toBe(3);
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().open();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(old.sent).toHaveLength(1);
+    expect(last().sent).toEqual([{ type: 'stage:open' }]);
+    expect(service.connected()).toBe(true);
+  });
+
+  it('voltar após 5 s com o socket aberto não faz nada', () => {
+    last().open();
+    sleep(5000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(last().readyState).toBe(1);
+    expect(last().sent).toHaveLength(1);
+  });
+
+  it('evento online reconecta só se o socket não está aberto', () => {
+    last().open();
+    window.dispatchEvent(new Event('online'));
+    expect(FakeSocket.instances).toHaveLength(1);
+    last().drop();
+    window.dispatchEvent(new Event('online'));
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().open();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('voltar à tela ou à rede não reconecta após close(), substituição ou destruição', () => {
+    const wake = () => {
+      sleep(31_000);
+      window.dispatchEvent(new Event('online'));
+    };
+    last().open();
+    service.close();
+    wake();
+    expect(FakeSocket.instances).toHaveLength(1);
+    service.connect(hello);
+    last().open();
+    last().receive({ type: 'guest:replaced' });
+    wake();
+    last().drop();
+    wake();
+    expect(FakeSocket.instances).toHaveLength(2);
+    const removed = [
+      vi.spyOn(document, 'removeEventListener'),
+      vi.spyOn(window, 'removeEventListener'),
+    ];
+    TestBed.resetTestingModule();
+    expect(removed[0]).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+    expect(removed[1]).toHaveBeenCalledWith('online', expect.any(Function));
+    wake();
     expect(FakeSocket.instances).toHaveLength(2);
   });
 

@@ -9,6 +9,8 @@ export const WEB_SOCKET = new InjectionToken<typeof WebSocket>('WEB_SOCKET', {
 
 // atrasos entre tentativas de reconexão; o último é o teto
 const RETRY_MS = [1000, 2000, 5000];
+// fora da tela por mais que isto, o socket pode ter morrido sem avisar
+const HIDDEN_LIMIT_MS = 30_000;
 
 /** Conexão única com `/ws`: guarda o último estado e reconecta sozinha. */
 @Injectable({ providedIn: 'root' })
@@ -30,9 +32,21 @@ export class PartySocketService {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private attempts = 0;
   private hello!: () => ClientMessage;
+  private hiddenAt = Date.now();
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.close());
+    const onVisibility = () => {
+      if (document.hidden) this.hiddenAt = Date.now();
+      else this.wake(Date.now() - this.hiddenAt > HIDDEN_LIMIT_MS);
+    };
+    const onOnline = () => this.wake(false);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
+      this.close();
+    });
   }
 
   /** `hello` roda a cada (re)conexão. Chamar de novo troca a conexão anterior. */
@@ -57,6 +71,15 @@ export class PartySocketService {
     this.socket = undefined;
     socket?.close();
     this._connected.set(false);
+  }
+
+  /** Reconecta já, sem esperar o atraso; `force` troca até um socket que parece aberto. */
+  private wake(force: boolean): void {
+    // sem socket: nunca conectou ou foi fechado de propósito
+    if (!this.socket || this._replaced()) return;
+    if (!force && this.socket.readyState === 1) return;
+    this.close();
+    this.open();
   }
 
   private open(): void {
