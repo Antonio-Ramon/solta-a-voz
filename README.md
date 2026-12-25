@@ -66,6 +66,7 @@ gcloud run deploy solta-a-voz --source . --region us-central1 \
 ```
 
 - A região precisa ser uma das cobertas pela faixa gratuita.
+- Cada deploy guarda uma imagem de cerca de 850 MB no Artifact Registry, que tem pouco armazenamento gratuito; apague as imagens antigas de tempos em tempos.
 - `--max-instances 1` é obrigatório, porque o estado fica em memória.
 - O Cloud Run corta o WebSocket em até 60 minutos, e o cliente reconecta sozinho.
 - A primeira visita depois de um período parado espera a instância subir.
