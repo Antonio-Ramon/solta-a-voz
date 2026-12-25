@@ -168,6 +168,7 @@ export class PartyPage {
   protected connect(): void {
     // o formulário de entrada antigo não pode piscar enquanto o estado não chega
     this.info.set(null);
+    this.error.set(null);
     this.socket.connect(() => this.hello());
   }
 
@@ -215,6 +216,9 @@ export class PartyPage {
         this.myId.set(msg.guestId);
         this.error.set(null);
         this.joining.set(false);
+        break;
+      case 'guest:replaced':
+        this.error.set(null);
         break;
       case 'state':
         // encerrada: o Pódio fica na tela e não há mais o que reconectar

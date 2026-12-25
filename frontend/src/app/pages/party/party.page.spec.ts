@@ -255,6 +255,53 @@ describe('PartyPage', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'youtube.com/watch?v=dQw4w9WgXcQ',
+    'www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'm.youtube.com/watch?v=dQw4w9WgXcQ',
+    'music.youtube.com/watch?v=dQw4w9WgXcQ',
+    'Youtu.be/dQw4w9WgXcQ',
+  ])('link sem http também vira request:set: %s', (link) => {
+    enter('g1', state());
+    type('#search', link);
+    submit('#search');
+    // o servidor só entende o link com o esquema
+    expect(socket.sent.at(-1)).toEqual({ type: 'request:set', video: `https://${link}` });
+    expect(search).not.toHaveBeenCalled();
+    receive({ type: 'state', state: playing('g1') });
+    expect(el().querySelector<HTMLInputElement>('#search')!.value).toBe('');
+  });
+
+  it('texto que só cita o YouTube continua sendo busca', () => {
+    search.mockResolvedValue([]);
+    enter('g1', state());
+    type('#search', 'youtube.com evidências');
+    submit('#search');
+    expect(search).toHaveBeenCalledWith('youtube.com evidências');
+  });
+
+  it('nomes são limitados por code points, como no servidor', () => {
+    create();
+    receive({ type: 'party:info', code: 'AB2C', name: null, hasHost: false });
+    const enterButton = () => button('Entrar')!;
+    type('#party-name', '🎤'.repeat(40));
+    type('#guest-name', '🎤'.repeat(20));
+    expect(el().querySelector('[maxlength]')).toBeNull();
+    expect(enterButton().disabled).toBe(false);
+    expect(text()).not.toContain('no máximo');
+    type('#guest-name', '🎤'.repeat(21));
+    expect(enterButton().disabled).toBe(true);
+    expect(text()).toContain('Use no máximo 20 caracteres.');
+    submit('#guest-name');
+    expect(socket.sent.some((m) => m.type === 'guest:join')).toBe(false);
+    // o servidor apara e normaliza antes de contar
+    type('#guest-name', ` ${'a\u0303'.repeat(20)} `);
+    expect(enterButton().disabled).toBe(false);
+    type('#party-name', 'a'.repeat(41));
+    expect(enterButton().disabled).toBe(true);
+    expect(text()).toContain('Use no máximo 40 caracteres.');
+  });
+
   it('link colado fica no campo até o Pedido ser aceito', () => {
     enter('g1', state());
     const field = () => el().querySelector<HTMLInputElement>('#search')!.value;
@@ -350,6 +397,20 @@ describe('PartyPage', () => {
     create();
     fixture.destroy();
     expect(socket.readyState).toBe(3);
+  });
+
+  it('o erro antigo não fica ao lado do aviso de outra aba nem volta com "Usar aqui"', () => {
+    const stale = 'Suas Reações para esta música acabaram.';
+    enter('g2', state());
+    receive({ type: 'error', code: 'no_reactions_left' });
+    expect(text()).toContain(stale);
+    receive({ type: 'guest:replaced' });
+    expect(text()).toContain('outra aba');
+    expect(text()).not.toContain(stale);
+    // erro que chega depois do aviso
+    receive({ type: 'error', code: 'no_reactions_left' });
+    click('Usar aqui');
+    expect(text()).not.toContain(stale);
   });
 
   it('substituída em outra aba: esconde a festa e "Usar aqui" retoma a sessão salva', () => {

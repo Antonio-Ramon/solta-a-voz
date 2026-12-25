@@ -12,6 +12,9 @@ import {
 import type { SearchResult } from '@solta-a-voz/shared';
 import { SearchService } from './search.service';
 
+const SCHEME = /^https?:\/\//i;
+const YOUTUBE_HOST = /^((www|m|music)\.)?(youtube\.com|youtu\.be)\//i;
+
 @Component({
   selector: 'app-search-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,9 +151,10 @@ export class SearchPanelComponent {
     const text = input.value.trim();
     if (!text || this.loading()) return;
     // link vai direto para o servidor, que sabe extrair o id
-    if (text.startsWith('http')) {
+    const hasScheme = SCHEME.test(text);
+    if (hasScheme || YOUTUBE_HOST.test(text)) {
       this.sentLink = text;
-      this.pick.emit(text);
+      this.pick.emit(hasScheme ? text : `https://${text}`);
       return;
     }
     this.searched.emit();
