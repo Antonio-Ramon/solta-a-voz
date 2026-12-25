@@ -2,7 +2,7 @@ import type { ErrorCode } from '@solta-a-voz/shared';
 
 const MESSAGES: Record<ErrorCode, string> = {
   bad_message: 'Algo deu errado. Tente de novo.',
-  party_not_found: 'Festa não encontrada. Confira o código.',
+  party_not_found: 'Festa não encontrada. Ela pode ter sido encerrada, ou o código está errado.',
   party_ended: 'Esta festa já foi encerrada.',
   name_invalid: 'O nome precisa ter de 1 a 20 caracteres; o nome da festa, de 1 a 40.',
   name_taken: 'Já tem alguém com esse nome nesta festa. Escolha outro.',
