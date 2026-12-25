@@ -11,16 +11,16 @@ describe('YoutubePlayerComponent', () => {
       const fixture = TestBed.createComponent(YoutubePlayerComponent);
       fixture.componentRef.setInput('videoId', 'v1');
       fixture.componentRef.setInput('playToken', 'p1');
-      const failed = vi.fn();
-      fixture.componentInstance.failed.subscribe(failed);
+      const unavailable = vi.fn();
+      fixture.componentInstance.unavailable.subscribe(unavailable);
       fixture.detectChanges();
-      return failed;
+      return unavailable;
     };
     for (let attempt = 0; attempt < 2; attempt++) {
-      const failed = mount();
+      const unavailable = mount();
       expect(scripts()).toBe(1);
       await vi.advanceTimersByTimeAsync(15000);
-      expect(failed).toHaveBeenCalled();
+      expect(unavailable).toHaveBeenCalled();
       expect(scripts()).toBe(0);
     }
     vi.useRealTimers();
@@ -39,16 +39,49 @@ describe('YoutubePlayerComponent', () => {
       const fixture = TestBed.createComponent(YoutubePlayerComponent);
       fixture.componentRef.setInput('videoId', 'v1');
       fixture.componentRef.setInput('playToken', 'p1');
-      const failed = vi.fn();
-      fixture.componentInstance.failed.subscribe(failed);
+      const unavailable = vi.fn();
+      fixture.componentInstance.unavailable.subscribe(unavailable);
       fixture.detectChanges();
       expect(scripts()).toBe(1);
       await vi.advanceTimersByTimeAsync(15000);
-      expect(failed).toHaveBeenCalled();
+      expect(unavailable).toHaveBeenCalled();
       expect(scripts()).toBe(0);
       expect(window.YT).toBeUndefined();
     }
     vi.useRealTimers();
+  });
+
+  it('script que não carrega emite unavailable, não failed; novo playToken tenta de novo', async () => {
+    const script = () => document.querySelector('script[src*="iframe_api"]');
+    const fixture = TestBed.createComponent(YoutubePlayerComponent);
+    fixture.componentRef.setInput('videoId', 'v1');
+    fixture.componentRef.setInput('playToken', 'p1:0');
+    const failed = vi.fn();
+    const unavailable = vi.fn();
+    fixture.componentInstance.failed.subscribe(failed);
+    fixture.componentInstance.unavailable.subscribe(unavailable);
+    fixture.detectChanges();
+    script()!.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    expect(unavailable).toHaveBeenCalledTimes(1);
+    expect(failed).not.toHaveBeenCalled();
+    expect(script()).toBeNull();
+
+    const Player = vi.fn(
+      class {
+        destroy = vi.fn();
+        playVideo = vi.fn();
+      },
+    );
+    fixture.componentRef.setInput('playToken', 'p1:1');
+    fixture.detectChanges();
+    expect(script()).not.toBeNull();
+    window.YT = { Player };
+    window.onYouTubeIframeAPIReady!();
+    await fixture.whenStable();
+    expect(Player).toHaveBeenCalledTimes(1);
+    expect(unavailable).toHaveBeenCalledTimes(1);
+    script()!.remove();
   });
 
   it('cria o player, repassa os eventos e destrói junto', async () => {

@@ -62,7 +62,7 @@ function loadApi(): Promise<void> {
 })
 export class YoutubePlayerComponent {
   readonly videoId = input.required<string>();
-  /** Muda a cada Apresentação e força o recomeço, mesmo com o mesmo vídeo. */
+  /** Muda a cada Apresentação ou nova tentativa e força o recomeço, mesmo com o mesmo vídeo. */
   readonly playToken = input.required<string>();
   /** O iframe carregou. */
   readonly ready = output<void>();
@@ -70,7 +70,10 @@ export class YoutubePlayerComponent {
   /** O navegador barrou o som automático. */
   readonly blocked = output<void>();
   readonly ended = output<void>();
+  /** Problema com este vídeo (`onError` do player). */
   readonly failed = output<void>();
+  /** A API do YouTube não carregou: não é culpa do vídeo. */
+  readonly unavailable = output<void>();
 
   constructor() {
     const host: HTMLElement = inject(ElementRef).nativeElement;
@@ -112,7 +115,7 @@ export class YoutubePlayerComponent {
           });
         },
         () => {
-          if (!dead) this.failed.emit();
+          if (!dead) this.unavailable.emit();
         },
       );
       onCleanup(() => {

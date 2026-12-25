@@ -49,6 +49,7 @@ class FakePlayer {
   readonly blocked = output<void>();
   readonly ended = output<void>();
   readonly failed = output<void>();
+  readonly unavailable = output<void>();
 }
 
 const song = { videoId: 'v1', title: 'Evidências', channel: 'Canal' };
@@ -215,12 +216,94 @@ describe('StagePage', () => {
     return player()!;
   }
 
-  it('player que nunca fica pronto em 15 s envia song:error', () => {
-    mountPlayer();
+  const OFFLINE = 'Sem conexão com o YouTube. Tentando de novo…';
+
+  it('player que nunca fica pronto em 15 s avisa e tenta de novo, sem pular', () => {
+    const fake = mountPlayer();
+    const token = fake.playToken();
     wait(14999);
-    expect(socket().sent).toEqual([]);
+    expect(text()).not.toContain(OFFLINE);
     wait(1);
-    expect(socket().sent).toEqual([{ type: 'song:error', performanceId: 'p1' }]);
+    expect(text()).toContain(OFFLINE);
+    expect(text()).toContain('O Anfitrião também pode pular pelo celular.');
+    expect(text()).not.toContain('Pulando');
+    wait(5000);
+    expect(fake.playToken()).not.toBe(token);
+    expect(socket().sent).toEqual([]);
+  });
+
+  it('YouTube fora do ar: tenta a cada 5 s, não envia nada e mantém a Apresentação', () => {
+    const fake = mountPlayer();
+    const tokens = new Set([fake.playToken()]);
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      fake.unavailable.emit();
+      fixture.detectChanges();
+      expect(text()).toContain(OFFLINE);
+      wait(4999);
+      expect(tokens).toContain(fake.playToken());
+      wait(1);
+      tokens.add(fake.playToken());
+      expect(tokens.size).toBe(attempt + 1);
+      expect(text()).toContain(OFFLINE);
+    }
+    expect(text()).not.toContain('Pulando');
+    expect(socket().sent).toEqual([]);
+  });
+
+  it('YouTube de volta: tira o aviso e conta 15 s a partir daí', () => {
+    const fake = mountPlayer();
+    fake.unavailable.emit();
+    wait(5000);
+    wait(10000);
+    fake.ready.emit();
+    fixture.detectChanges();
+    const token = fake.playToken();
+    expect(text()).not.toContain(OFFLINE);
+    expect(player()).toBe(fake);
+    wait(14999);
+    expect(text()).not.toContain(NOTICE);
+    wait(1);
+    expect(text()).toContain(NOTICE);
+    wait(20000);
+    expect(fake.playToken()).toBe(token);
+    expect(socket().sent).toEqual([]);
+  });
+
+  it('pronto com atraso, já com o aviso na tela, cancela a nova tentativa', () => {
+    const fake = mountPlayer();
+    wait(15000);
+    const token = fake.playToken();
+    fake.ready.emit();
+    fake.started.emit();
+    wait(30000);
+    expect(fake.playToken()).toBe(token);
+    expect(text()).not.toContain(OFFLINE);
+    expect(text()).not.toContain(NOTICE);
+  });
+
+  it('trocar de Apresentação ou sair de playing encerra as tentativas', () => {
+    mountPlayer().unavailable.emit();
+    receive({ type: 'state', state: playing('p2') });
+    expect(text()).not.toContain(OFFLINE);
+    wait(5000);
+    const second = player()!;
+    const token = second.playToken();
+    wait(14000);
+    expect(second.playToken()).toBe(token);
+    second.unavailable.emit();
+    receive({ type: 'state', state: state() });
+    wait(30000);
+    expect(player()).toBeUndefined();
+    expect(text()).not.toContain(OFFLINE);
+    expect(socket().sent).toEqual([]);
+  });
+
+  it('sair da página encerra as tentativas', () => {
+    const fake = mountPlayer();
+    fake.unavailable.emit();
+    fixture.detectChanges();
+    fixture.destroy();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('player pronto mas parado aos 15 s pede o clique, sem pular', () => {
@@ -304,14 +387,80 @@ describe('StagePage', () => {
     expect(socket().sent).toEqual([]);
   });
 
-  it('reconexão com a mesma Apresentação recomeça pela contagem', () => {
-    open(playing());
-    wait(5000);
+  const HELLO: ClientMessage = { type: 'stage:open', code: 'AB2C' };
+
+  /** Cai, volta em 1 s e recebe o estado atual. */
+  function reconnect(current: PartyState) {
+    socket().drop();
+    wait(1000);
+    socket().open();
     receive({ type: 'stage:ready', code: 'AB2C' });
+    receive({ type: 'state', state: current });
+  }
+
+  it('reconexão durante a contagem não a recomeça', () => {
+    open(playing());
+    wait(3000);
+    reconnect(playing());
+    expect(text()).toContain('Prepare-se, Ana!');
+    wait(999);
+    expect(player()).toBeUndefined();
+    wait(1);
+    expect(player()).toBeDefined();
+    expect(socket().sent).toEqual([HELLO]);
+  });
+
+  it('reconexão no meio da música mantém o mesmo player e não envia nada', () => {
+    const fake = mountPlayer();
+    const token = fake.playToken();
+    fake.ready.emit();
+    fake.started.emit();
+    reconnect(playing());
+    expect(player()).toBe(fake);
+    expect(fake.playToken()).toBe(token);
+    expect(text()).not.toContain('Prepare-se');
+    expect(socket().sent).toEqual([HELLO]);
+  });
+
+  it('song:ended perdido na queda é reenviado uma vez a cada stage:ready', () => {
+    const fake = mountPlayer();
+    socket().drop();
+    fake.ended.emit();
+    wait(1000);
+    socket().open();
+    receive({ type: 'stage:ready', code: 'AB2C' });
+    const ended = { type: 'song:ended', performanceId: 'p1' };
+    expect(socket().sent).toEqual([HELLO, ended]);
+    receive({ type: 'state', state: playing() });
+    expect(player()).toBeUndefined();
+    reconnect(playing());
+    expect(socket().sent).toEqual([HELLO, ended]);
+    // o servidor aceitou: não há mais o que reenviar
+    receive({
+      type: 'state',
+      state: state({ phase: 'results', performance: { id: 'p1', guestId: 'g1', song, score: 0 } }),
+    });
+    reconnect(playing('p2'));
+    reconnect(playing('p2'));
+    expect(socket().sent).toEqual([HELLO]);
+  });
+
+  it('song:error perdido na queda também é reenviado', () => {
+    const fake = mountPlayer();
+    socket().drop();
+    fake.failed.emit();
+    reconnect(playing());
+    expect(socket().sent).toEqual([HELLO, { type: 'song:error', performanceId: 'p1' }]);
+  });
+
+  it('reconexão que encontra outra Apresentação destrói o player e conta de novo', () => {
+    const fake = mountPlayer();
+    reconnect(playing('p2'));
     expect(player()).toBeUndefined();
     expect(text()).toContain('Prepare-se, Ana!');
     wait(5000);
     expect(player()).toBeDefined();
+    expect(player()).not.toBe(fake);
   });
 
   it('mostra o resultado e depois o Pódio', () => {

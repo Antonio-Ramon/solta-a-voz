@@ -25,6 +25,7 @@ import { YoutubePlayerComponent } from './youtube-player.component';
 
 const COUNTDOWN_MS = 5000;
 const START_TIMEOUT_MS = 15000;
+const RETRY_MS = 5000;
 const ERROR_BANNER_MS = 4000;
 
 @Component({
@@ -97,21 +98,28 @@ const ERROR_BANNER_MS = 4000;
           @case ('playing') {
             <div class="playing">
               <section class="video">
-                @if (needsClick()) {
-                  <div class="needs-click" role="alert">
-                    <p>Clique no vídeo para começar</p>
+                @if (notice(); as notice) {
+                  <div class="player-notice" role="alert">
+                    <p>
+                      {{
+                        notice === 'click'
+                          ? 'Clique no vídeo para começar'
+                          : 'Sem conexão com o YouTube. Tentando de novo…'
+                      }}
+                    </p>
                     <p class="hint">O Anfitrião também pode pular pelo celular.</p>
                   </div>
                 }
                 @if (step() === 'player') {
                   <app-youtube-player
                     [videoId]="state.performance!.song.videoId"
-                    [playToken]="performanceKey()!"
-                    (ready)="playerReady = true"
+                    [playToken]="performanceKey() + ':' + attempt()"
+                    (ready)="onReady()"
                     (started)="stopWaiting()"
                     (blocked)="askForClick()"
                     (ended)="report('song:ended')"
                     (failed)="fail()"
+                    (unavailable)="retryLater()"
                   />
                 } @else if (step() === 'countdown') {
                   <div class="countdown">
@@ -164,9 +172,10 @@ export class StagePage {
   protected readonly gone = signal<ErrorCode | null>(null);
   protected readonly skipping = signal(false);
   protected readonly step = signal<'countdown' | 'player' | 'done'>('countdown');
-  protected readonly needsClick = signal(false);
-  // muda a cada (re)conexão: a Apresentação em andamento recomeça
-  private readonly connection = signal(0);
+  /** Aviso acima do player: falta um clique ou o YouTube não respondeu. */
+  protected readonly notice = signal<'click' | 'offline' | null>(null);
+  // muda a cada nova tentativa de carregar o YouTube
+  protected readonly attempt = signal(0);
 
   protected readonly party = this.socket.state;
   protected readonly joinUrl = computed(
@@ -180,10 +189,11 @@ export class StagePage {
       title: request.song.title,
     })),
   );
+  // não muda numa reconexão: a música segue de onde está
   protected readonly performanceKey = computed(() => {
     const state = this.party();
     if (this.socket.replaced() || this.gone() || state?.phase !== 'playing') return null;
-    return `${this.connection()}:${state.performance?.id}`;
+    return state.performance!.id;
   });
   protected readonly message = errorMessage;
   private readonly reactions = viewChild(ReactionLayerComponent);
@@ -193,8 +203,10 @@ export class StagePage {
     return state?.phase === 'playing' ? state.performance?.id : undefined;
   });
 
-  protected playerReady = false;
+  private playerReady = false;
   private performanceId = '';
+  // último aviso enviado; pode ter se perdido numa queda da conexão
+  private lastReport: Extract<ClientMessage, { performanceId: string }> | undefined;
   private startTimer: ReturnType<typeof setTimeout> | undefined;
   private bannerTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -211,18 +223,14 @@ export class StagePage {
       this.open();
     }
     effect((onCleanup) => {
-      if (!this.performanceKey()) return;
-      this.performanceId = untracked(() => this.party()!.performance!.id);
+      const performanceId = this.performanceKey();
+      if (!performanceId) return;
+      this.performanceId = performanceId;
       this.step.set('countdown');
-      this.needsClick.set(false);
+      this.notice.set(null);
       const countdown = setTimeout(() => {
         this.step.set('player');
-        this.playerReady = false;
-        // carregou e está parado: falta um clique; nem carregou: é erro
-        this.startTimer = setTimeout(
-          () => (this.playerReady ? this.askForClick() : this.fail()),
-          START_TIMEOUT_MS,
-        );
+        this.waitForStart();
       }, COUNTDOWN_MS);
       onCleanup(() => {
         clearTimeout(countdown);
@@ -242,15 +250,45 @@ export class StagePage {
     this.socket.connect(() => this.hello());
   }
 
+  /** Prazo de um player recém-criado. */
+  private waitForStart(ready = false): void {
+    this.playerReady = ready;
+    clearTimeout(this.startTimer);
+    // carregou e está parado: falta um clique; nem carregou: o YouTube não respondeu
+    this.startTimer = setTimeout(
+      () => (this.playerReady ? this.askForClick() : this.retryLater()),
+      START_TIMEOUT_MS,
+    );
+  }
+
+  protected onReady(): void {
+    this.playerReady = true;
+    if (this.notice() !== 'offline') return;
+    // o YouTube voltou: o prazo para começar conta a partir daqui
+    this.notice.set(null);
+    this.waitForStart(true);
+  }
+
   protected stopWaiting(): void {
     clearTimeout(this.startTimer);
-    this.needsClick.set(false);
+    this.notice.set(null);
   }
 
   protected askForClick(): void {
     if (this.step() !== 'player') return;
     clearTimeout(this.startTimer);
-    this.needsClick.set(true);
+    this.notice.set('click');
+  }
+
+  /** YouTube fora do ar não é culpa do vídeo: mantém a Apresentação e insiste. */
+  protected retryLater(): void {
+    if (this.step() !== 'player') return;
+    clearTimeout(this.startTimer);
+    this.notice.set('offline');
+    this.startTimer = setTimeout(() => {
+      this.attempt.update((n) => n + 1);
+      this.waitForStart();
+    }, RETRY_MS);
   }
 
   /** No máximo um aviso por Apresentação: depois dele o player sai da tela. */
@@ -258,7 +296,9 @@ export class StagePage {
     if (this.step() !== 'player') return;
     this.step.set('done');
     this.stopWaiting();
-    this.socket.send({ type, performanceId: this.performanceId });
+    const report = { type, performanceId: this.performanceId };
+    this.lastReport = report;
+    this.socket.send(report);
   }
 
   protected fail(): void {
@@ -286,7 +326,10 @@ export class StagePage {
         this.code = msg.code;
         // troca a URL sem passar pelo router: o componente continua o mesmo
         this.location.replaceState(`/tv/${msg.code}`);
-        this.connection.update((n) => n + 1);
+        // o servidor ignora o aviso repetido ou de outra Apresentação
+        if (this.lastReport && this.lastReport.performanceId === this.performanceKey()) {
+          this.socket.send(this.lastReport);
+        }
         break;
       case 'state':
         // encerrada: o Pódio fica na tela e não há mais o que reconectar
