@@ -1,5 +1,7 @@
 @import (reference) '../../../theme/tokens.less';
 
+// Animações só com transform e opacity; styles.less desliga todas em prefers-reduced-motion.
+
 main {
   display: flex;
   flex-direction: column;
@@ -8,7 +10,7 @@ main {
   max-width: 24rem;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 1.5rem;
+  padding: 2rem 1.5rem;
   text-align: center;
 }
 
@@ -18,6 +20,27 @@ h1 {
   font-size: 3.5rem;
   line-height: 1.1;
   text-shadow: 0 0 1.5rem fade(@pink, 70%);
+  animation: sway 4s ease-in-out infinite;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  color: @gold;
+  font-size: 1.5rem;
+}
+
+h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+p {
+  margin: 0;
+  color: @text-soft;
+}
+
+.tagline {
+  margin-top: 0.5rem;
 }
 
 form {
@@ -43,4 +66,106 @@ input {
   letter-spacing: 0.4em;
   text-align: center;
   text-transform: uppercase;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    animation: rise 0.5s ease-out backwards;
+  }
+  // entrada em cascata
+  li:nth-child(2) { animation-delay: 0.1s; }
+  li:nth-child(3) { animation-delay: 0.2s; }
+  li:nth-child(4) { animation-delay: 0.3s; }
+
+  .icon {
+    font-size: 2rem;
+    animation: bob 3s ease-in-out infinite;
+  }
+  li:nth-child(even) .icon { animation-delay: -1.5s; }
+}
+
+.group {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem;
+  border: 2px solid;
+  border-radius: 1rem;
+
+  &.positive { border-color: @gold; strong { color: @gold; } }
+  &.negative { border-color: @pink; strong { color: @pink; } }
+}
+
+.emojis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 1.75rem;
+
+  span { animation: bob 2.4s ease-in-out infinite; }
+  span:nth-child(2n) { animation-delay: -0.8s; }
+  span:nth-child(3n) { animation-delay: -1.6s; }
+  .negative & span { animation-name: wobble; }
+}
+
+// emojis subindo ao fundo, como as Reações no Telão
+.floaters {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+
+  span {
+    position: absolute;
+    bottom: -3rem;
+    font-size: 2rem;
+    opacity: 0; // parado (sem animação) fica invisível
+    animation: float 14s linear infinite;
+  }
+  span:nth-child(1) { left: 6%; }
+  span:nth-child(2) { left: 22%; animation-delay: -5s; animation-duration: 17s; }
+  span:nth-child(3) { left: 38%; animation-delay: -9s; }
+  span:nth-child(4) { left: 52%; animation-delay: -2s; animation-duration: 19s; }
+  span:nth-child(5) { left: 66%; animation-delay: -12s; }
+  span:nth-child(6) { left: 78%; animation-delay: -7s; animation-duration: 16s; }
+  span:nth-child(7) { left: 90%; animation-delay: -3s; }
+  span:nth-child(8) { left: 30%; animation-delay: -14s; animation-duration: 21s; }
+}
+
+@keyframes sway {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(1.5deg) scale(1.03); }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(1rem); }
+}
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.3rem); }
+}
+
+@keyframes wobble {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes float {
+  0% { opacity: 0; transform: translateY(0) rotate(-10deg); }
+  10%, 80% { opacity: 0.35; }
+  100% { opacity: 0; transform: translateY(-110vh) rotate(15deg); }
 }
