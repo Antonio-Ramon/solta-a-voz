@@ -13,6 +13,8 @@ import {
 } from '@solta-a-voz/shared';
 
 export const HOST_GRACE_MS = 10 * 60 * 1000;
+// cada `state` leva todos os Convidados a todos os celulares
+export const MAX_GUESTS_PER_PARTY = 100;
 
 export class PartyError extends Error {
   constructor(readonly code: ErrorCode) {
@@ -56,6 +58,7 @@ export class Party {
 
   join(name: string, partyName: string | undefined, now: number): { guestId: string; token: string } {
     this.assertNotEnded();
+    if (this.guests.length >= MAX_GUESTS_PER_PARTY) throw new PartyError('party_full');
     const guestName = cleanName(name);
     if (nameLength(guestName) < 1 || nameLength(guestName) > 20) throw new PartyError('name_invalid');
     if (this.guests.some((g) => nameKey(g.name) === nameKey(guestName))) {

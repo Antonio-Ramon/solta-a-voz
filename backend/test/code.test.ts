@@ -17,3 +17,7 @@ describe('code', () => {
     expect(normalizeCode(' ab2c ')).toBe('AB2C');
   });
 });
+
+it('desiste quando todos os códigos estão em uso', () => {
+  expect(() => generateCode(() => true)).toThrow();
+}, 1000);

@@ -1,7 +1,7 @@
 import type { PartyState, ServerMessage } from '@solta-a-voz/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PARTY_IDLE_MS, PartyHub, RESULTS_MS, type Conn } from '../src/party/hub.js';
-import { HOST_GRACE_MS } from '../src/party/party.js';
+import { MAX_PARTIES, PARTY_IDLE_MS, PartyHub, RESULTS_MS, type Conn } from '../src/party/hub.js';
+import { HOST_GRACE_MS, MAX_GUESTS_PER_PARTY } from '../src/party/party.js';
 import type { VideoLookup, YouTube } from '../src/youtube.js';
 
 const VIDEO = 'dQw4w9WgXcQ';
@@ -329,6 +329,7 @@ describe('timers da Festa', () => {
 
   it('apaga a Festa sem ninguém conectado', async () => {
     const { stage, code } = await openStage();
+    hub.disconnect((await join(code, 'Ana')).conn);
     hub.disconnect(stage);
     vi.advanceTimersByTime(PARTY_IDLE_MS);
     const again = new FakeConn();
@@ -339,6 +340,7 @@ describe('timers da Festa', () => {
   it('mantém a Festa com conexão ativa, e a reconexão zera o prazo', async () => {
     const { stage, code } = await openStage();
     vi.advanceTimersByTime(PARTY_IDLE_MS * 2);
+    hub.disconnect((await join(code, 'Ana')).conn);
     hub.disconnect(stage);
     vi.advanceTimersByTime(PARTY_IDLE_MS / 2);
     const again = new FakeConn();
@@ -347,5 +349,130 @@ describe('timers da Festa', () => {
     expect(again.of('stage:ready')).toHaveLength(1);
     await hub.handle(again, { type: 'party:peek', code });
     expect(again.of('party:info')).toHaveLength(1);
+  });
+});
+
+async function exists(code: string) {
+  const conn = new FakeConn();
+  await hub.handle(conn, { type: 'party:peek', code });
+  return conn.of('party:info').length === 1;
+}
+
+describe('limites', () => {
+  async function fill() {
+    for (let i = 0; i < MAX_PARTIES; i++) await openStage();
+  }
+
+  it('recusa criar Festa além do limite', async () => {
+    await fill();
+    const extra = new FakeConn();
+    await hub.handle(extra, { type: 'stage:open' });
+    expect(extra.messages).toEqual([{ type: 'error', code: 'server_full' }]);
+  });
+
+  it('recusa o 101º Convidado, mas aceita a volta de quem já entrou', async () => {
+    const { code } = await openStage();
+    let last = await join(code, 'g1');
+    for (let i = 2; i <= MAX_GUESTS_PER_PARTY; i++) last = await join(code, `g${i}`);
+    const extra = new FakeConn();
+    await hub.handle(extra, { type: 'guest:join', code, name: 'extra' });
+    expect(extra.error).toBe('party_full');
+    const back = new FakeConn();
+    await hub.handle(back, { type: 'guest:resume', code, token: last.token });
+    expect(back.of('guest:joined')).toHaveLength(1);
+  });
+
+  it('apaga na hora a Festa sem Convidado quando a última conexão sai', async () => {
+    const { stage, code } = await openStage();
+    hub.disconnect(stage);
+    const again = new FakeConn();
+    await hub.handle(again, { type: 'stage:open', code });
+    expect(again.error).toBe('party_not_found');
+  });
+
+  it('mantém a Festa que teve Convidado', async () => {
+    const { stage, code } = await openStage();
+    hub.disconnect((await join(code, 'Ana')).conn);
+    hub.disconnect(stage);
+    expect(await exists(code)).toBe(true);
+  });
+
+  it('uma conexão é o Telão de uma Festa só', async () => {
+    const stage = new FakeConn();
+    for (let i = 0; i < 1000; i++) await hub.handle(stage, { type: 'stage:open' });
+    const codes = stage.of('stage:ready').map((m) => m.code);
+    expect(codes).toHaveLength(1000);
+    const alive = [];
+    for (const code of new Set(codes)) if (await exists(code)) alive.push(code);
+    expect(alive).toEqual([codes.at(-1)]);
+    const { code } = await openStage();
+    expect(await exists(code)).toBe(true);
+  });
+
+  it('entrar em outra Festa desliga a conexão da anterior', async () => {
+    const first = await openStage();
+    const ana = await join(first.code, 'Ana');
+    const second = await openStage();
+    await hub.handle(ana.conn, { type: 'guest:join', code: second.code, name: 'Ana', partyName: 'F' });
+    expect(first.stage.state.guests[0]!.connected).toBe(false);
+    await hub.handle(first.stage, { type: 'guest:join', code: second.code, name: 'Bia' });
+    ana.conn.take();
+    expect(await exists(first.code)).toBe(true); // teve Convidado: espera o prazo
+  });
+
+  it('responde server_full quando não sobra código', async () => {
+    vi.spyOn(Map.prototype, 'has').mockReturnValue(true);
+    const stage = new FakeConn();
+    await hub.handle(stage, { type: 'stage:open' });
+    vi.restoreAllMocks();
+    expect(stage.error).toBe('server_full');
+  });
+});
+
+describe('uma consulta ao YouTube por Convidado', () => {
+  const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'];
+  let release: Array<() => void>;
+
+  beforeEach(() => {
+    release = [];
+    lookup.mockImplementation(
+      (videoId) =>
+        new Promise((resolve) => {
+          release.push(() => resolve({ ok: true, song: { videoId, title: 'T', channel: 'C' } }));
+        }),
+    );
+  });
+
+  async function burst(videos: string[]) {
+    const { stage, code } = await openStage();
+    const ana = await join(code, 'Ana');
+    const sent = videos.map((video) => hub.handle(ana.conn, { type: 'request:set', video }));
+    for (let i = 0; i < release.length; i++) {
+      release[i]!();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    await Promise.all(sent);
+    return { stage, ana };
+  }
+
+  it('três escolhas seguidas: consulta a primeira e a última, e vale a última', async () => {
+    const { stage, ana } = await burst(ids);
+    expect(lookup.mock.calls).toEqual([[ids[0]], [ids[2]]]);
+    expect(stage.state.performance!.song.videoId).toBe(ids[2]);
+    expect(stage.state.queue).toEqual([]);
+    expect(ana.conn.error).toBeUndefined();
+  });
+
+  it('rajada de 50 causa no máximo duas consultas', async () => {
+    const { stage } = await burst(Array.from({ length: 50 }, (_, i) => ids[i % 3]!));
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(stage.state.performance!.song.videoId).toBe(ids[49 % 3]);
+  });
+
+  it('link inválido no meio descarta a escolha anterior', async () => {
+    const { stage, ana } = await burst([ids[0]!, 'nada']);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(stage.state.performance).toBeNull();
+    expect(ana.conn.of('error')).toHaveLength(1);
   });
 });

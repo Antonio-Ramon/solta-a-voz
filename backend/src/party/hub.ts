@@ -5,6 +5,7 @@ import { HOST_GRACE_MS, Party, PartyError } from './party.js';
 
 export const RESULTS_MS = 10_000;
 export const PARTY_IDLE_MS = 2 * 60 * 60 * 1000;
+export const MAX_PARTIES = 500;
 const SWEEP_MS = 60_000;
 
 export interface Conn {
@@ -12,12 +13,16 @@ export interface Conn {
   close(): void;
 }
 
+/** Consulta em andamento; `next` é a escolha mais nova que chegou enquanto isso. */
+interface Lookup {
+  next?: { conn: Conn; videoId: string | null };
+}
+
 interface Entry {
   party: Party;
   stage: Conn | null;
   guests: Map<Conn, string>; // conexão -> guestId
-  // guestId -> número do último request:set recebido
-  latestRequest: Map<string, number>;
+  lookups: Map<string, Lookup>; // guestId -> consulta em andamento
   resultsTimer: NodeJS.Timeout | undefined;
   hostTimer: NodeJS.Timeout | undefined;
   // desde quando não há ninguém conectado
@@ -60,7 +65,11 @@ export class PartyHub {
       entry.guests.delete(conn);
       entry.party.disconnect(guestId, Date.now());
     }
-    if (!entry.stage && entry.guests.size === 0) entry.emptySince = Date.now();
+    if (!entry.stage && entry.guests.size === 0) {
+      // sem Convidado não há o que retomar: apaga já, sem esperar o prazo
+      if (entry.party.toState().guests.length === 0) return this.remove(entry);
+      entry.emptySince = Date.now();
+    }
     this.sync(entry);
   }
 
@@ -117,17 +126,27 @@ export class PartyHub {
 
     switch (msg.type) {
       case 'request:set': {
-        const seq = (entry.latestRequest.get(guestId) ?? 0) + 1;
-        entry.latestRequest.set(guestId, seq);
         const videoId = parseVideoId(msg.video);
+        const running = entry.lookups.get(guestId);
+        if (running) running.next = { conn, videoId };
         if (!videoId) throw new PartyError('video_unavailable');
+        if (running) return; // uma consulta por Convidado: esta roda quando a atual acabar
+        const lookup: Lookup = {};
+        entry.lookups.set(guestId, lookup);
         const result = await this.deps.youtube
           .lookup(videoId)
           .catch(() => ({ ok: false, reason: 'video_unavailable' }) as const);
-        // o Convidado pode ter saído (ou a Festa sumido) durante a consulta
-        if (this.links.get(conn) !== entry || entry.guests.get(conn) !== guestId) return;
+        entry.lookups.delete(guestId);
         // uma escolha mais nova chegou enquanto esta consulta esperava
-        if (entry.latestRequest.get(guestId) !== seq) return;
+        const { next } = lookup;
+        if (next) {
+          if (next.videoId && this.attached(next.conn, entry, guestId)) {
+            await this.handle(next.conn, { type: 'request:set', video: next.videoId });
+          }
+          return;
+        }
+        // o Convidado pode ter saído (ou a Festa sumido) durante a consulta
+        if (!this.attached(conn, entry, guestId)) return;
         if (!result.ok) throw new PartyError(result.reason);
         party.setRequest(guestId, result.song);
         break;
@@ -148,6 +167,10 @@ export class PartyHub {
         break;
     }
     this.sync(entry);
+  }
+
+  private attached(conn: Conn, entry: Entry, guestId: string): boolean {
+    return this.links.get(conn) === entry && entry.guests.get(conn) === guestId;
   }
 
   private find(code: string): Entry {
@@ -193,12 +216,18 @@ export class PartyHub {
   }
 
   private create(): Entry {
-    const code = generateCode((c) => this.parties.has(c));
+    if (this.parties.size >= MAX_PARTIES) throw new PartyError('server_full');
+    let code: string;
+    try {
+      code = generateCode((c) => this.parties.has(c));
+    } catch {
+      throw new PartyError('server_full');
+    }
     const entry: Entry = {
       party: new Party(code),
       stage: null,
       guests: new Map(),
-      latestRequest: new Map(),
+      lookups: new Map(),
       resultsTimer: undefined,
       hostTimer: undefined,
       emptySince: null,
@@ -242,11 +271,15 @@ export class PartyHub {
   }
 
   private sweep(): void {
-    for (const [code, entry] of this.parties) {
+    for (const entry of this.parties.values()) {
       if (entry.emptySince === null || Date.now() - entry.emptySince < PARTY_IDLE_MS) continue;
-      this.clearTimers(entry);
-      this.parties.delete(code);
+      this.remove(entry);
     }
+  }
+
+  private remove(entry: Entry): void {
+    this.clearTimers(entry);
+    this.parties.delete(entry.party.code);
   }
 
   private clearTimers(entry: Entry): void {
