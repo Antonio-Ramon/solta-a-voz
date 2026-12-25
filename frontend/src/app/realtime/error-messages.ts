@@ -16,6 +16,8 @@ const MESSAGES: Record<ErrorCode, string> = {
   own_performance: 'Você não pode reagir à sua própria Apresentação.',
   no_reactions_left: 'Suas Reações para esta música acabaram.',
   invalid_emoji: 'Essa Reação não existe.',
+  server_full: 'Há festas demais abertas agora. Tente de novo em alguns minutos.',
+  party_full: 'Esta festa já está cheia.',
 };
 
 export const errorMessage = (code: ErrorCode): string => MESSAGES[code];

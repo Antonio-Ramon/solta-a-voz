@@ -28,7 +28,8 @@ export type ErrorCode =
   | 'bad_message' | 'party_not_found' | 'party_ended'
   | 'name_invalid' | 'name_taken' | 'party_name_required' | 'guest_not_found'
   | 'forbidden' | 'request_not_found' | 'video_unavailable' | 'video_not_embeddable'
-  | 'not_playing' | 'own_performance' | 'no_reactions_left' | 'invalid_emoji';
+  | 'not_playing' | 'own_performance' | 'no_reactions_left' | 'invalid_emoji'
+  | 'server_full' | 'party_full';
 
 export type ClientMessage =
   | { type: 'stage:open'; code?: string }
