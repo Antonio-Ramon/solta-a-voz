@@ -6,6 +6,8 @@ import { HOST_GRACE_MS, Party, PartyError } from './party.js';
 export const RESULTS_MS = 10_000;
 export const PARTY_IDLE_MS = 2 * 60 * 60 * 1000;
 export const MAX_PARTIES = 500;
+// Festa sem Convidado: tempo para o Telão voltar de uma queda de rede
+export const EMPTY_PARTY_GRACE_MS = 2 * 60 * 1000;
 const SWEEP_MS = 60_000;
 
 export interface Conn {
@@ -54,7 +56,8 @@ export class PartyHub {
     }
   }
 
-  disconnect(conn: Conn): void {
+  /** `moved`: a conexão não caiu, só trocou de Festa. */
+  disconnect(conn: Conn, moved = false): void {
     const entry = this.links.get(conn);
     if (!entry) return;
     this.links.delete(conn);
@@ -66,8 +69,8 @@ export class PartyHub {
       entry.party.disconnect(guestId, Date.now());
     }
     if (!entry.stage && entry.guests.size === 0) {
-      // sem Convidado não há o que retomar: apaga já, sem esperar o prazo
-      if (entry.party.toState().guests.length === 0) return this.remove(entry);
+      // largada de propósito e sem Convidado: ninguém vai voltar, apaga já
+      if (moved && entry.party.toState().guests.length === 0) return this.remove(entry);
       entry.emptySince = Date.now();
     }
     this.sync(entry);
@@ -186,7 +189,7 @@ export class PartyHub {
       this.evict(entry, entry.stage);
     }
     if (entry.stage !== conn) {
-      this.disconnect(conn); // larga o vínculo anterior, se houver
+      this.disconnect(conn, true); // larga o vínculo anterior, se houver
       entry.stage = conn;
       this.links.set(conn, entry);
       entry.emptySince = null;
@@ -197,7 +200,7 @@ export class PartyHub {
 
   private enter(conn: Conn, entry: Entry, guestId: string, token: string): void {
     if (entry.guests.get(conn) !== guestId) {
-      this.disconnect(conn);
+      this.disconnect(conn, true);
       entry.guests.set(conn, guestId);
       this.links.set(conn, entry);
       entry.emptySince = null;
@@ -272,7 +275,9 @@ export class PartyHub {
 
   private sweep(): void {
     for (const entry of this.parties.values()) {
-      if (entry.emptySince === null || Date.now() - entry.emptySince < PARTY_IDLE_MS) continue;
+      if (entry.emptySince === null) continue;
+      const hasGuests = entry.party.toState().guests.length > 0;
+      if (Date.now() - entry.emptySince < (hasGuests ? PARTY_IDLE_MS : EMPTY_PARTY_GRACE_MS)) continue;
       this.remove(entry);
     }
   }

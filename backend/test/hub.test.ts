@@ -1,6 +1,6 @@
 import type { PartyState, ServerMessage } from '@solta-a-voz/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_PARTIES, PARTY_IDLE_MS, PartyHub, RESULTS_MS, type Conn } from '../src/party/hub.js';
+import { EMPTY_PARTY_GRACE_MS, MAX_PARTIES, PARTY_IDLE_MS, PartyHub, RESULTS_MS, type Conn } from '../src/party/hub.js';
 import { HOST_GRACE_MS, MAX_GUESTS_PER_PARTY } from '../src/party/party.js';
 import type { VideoLookup, YouTube } from '../src/youtube.js';
 
@@ -382,19 +382,34 @@ describe('limites', () => {
     expect(back.of('guest:joined')).toHaveLength(1);
   });
 
-  it('apaga na hora a Festa sem Convidado quando a última conexão sai', async () => {
+  it('o Telão sem Convidado que cai e volta em 30 s reencontra a Festa', async () => {
     const { stage, code } = await openStage();
     hub.disconnect(stage);
+    vi.advanceTimersByTime(30_000);
+    const again = new FakeConn();
+    await hub.handle(again, { type: 'stage:open', code });
+    expect(again.of('stage:ready')).toEqual([{ type: 'stage:ready', code }]);
+    vi.advanceTimersByTime(EMPTY_PARTY_GRACE_MS * 2);
+    expect(await exists(code)).toBe(true);
+  });
+
+  it('apaga a Festa sem Convidado depois da tolerância', async () => {
+    const { stage, code } = await openStage();
+    hub.disconnect(stage);
+    vi.advanceTimersByTime(EMPTY_PARTY_GRACE_MS + 60_000);
     const again = new FakeConn();
     await hub.handle(again, { type: 'stage:open', code });
     expect(again.error).toBe('party_not_found');
   });
 
-  it('mantém a Festa que teve Convidado', async () => {
+  it('a Festa que teve Convidado segue o prazo longo', async () => {
     const { stage, code } = await openStage();
     hub.disconnect((await join(code, 'Ana')).conn);
     hub.disconnect(stage);
+    vi.advanceTimersByTime(EMPTY_PARTY_GRACE_MS + 60_000);
     expect(await exists(code)).toBe(true);
+    vi.advanceTimersByTime(PARTY_IDLE_MS);
+    expect(await exists(code)).toBe(false);
   });
 
   it('uma conexão é o Telão de uma Festa só', async () => {
