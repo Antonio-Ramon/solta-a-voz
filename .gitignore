@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .angular/
-.env
-.env.*
+.superpowers/
+.env*
 !.env.example
+.claude/worktrees/

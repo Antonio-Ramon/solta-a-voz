@@ -1,0 +1,107 @@
+@import (reference) './theme/tokens.less';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: @bg;
+  color: @text;
+  font-family: @font-body;
+  color-scheme: dark;
+}
+
+// camada fixa: background-attachment: fixed não funciona no iOS
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(at top left, #3b1a78, transparent 55%),
+    radial-gradient(at bottom right, #5a1236, transparent 55%);
+}
+
+h1,
+h2,
+h3 {
+  font-family: @font-title;
+  font-weight: 800;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid @cyan;
+  outline-offset: 2px;
+}
+
+.card {
+  background: @panel;
+  border: 1px solid @line;
+  border-radius: @radius-card;
+  padding: 1.5rem;
+}
+
+.btn-primary {
+  min-height: 3.5rem;
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, @gold, @orange);
+  box-shadow: 0 0 1.5rem fade(@gold, 45%);
+  color: @bg;
+  font-family: @font-title;
+  font-size: 1.25rem;
+  font-weight: 800;
+  cursor: pointer;
+
+  &:disabled {
+    box-shadow: none;
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.field {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border: 2px solid @field-line;
+  border-radius: 1rem;
+  background: @panel-2;
+  color: @text;
+}
+
+.btn-secondary {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 2px solid @field-line;
+  border-radius: 999px;
+  background: @panel-2;
+  color: @text;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

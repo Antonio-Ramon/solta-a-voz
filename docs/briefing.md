@@ -73,9 +73,9 @@ O Anfitrião perde o posto se ficar 10 minutos seguidos desconectado; o Convidad
 - **Frontend.** Angular 22 com componentes standalone, signals e Less com tokens de tema. Sem biblioteca de componentes: os componentes são próprios.
 - **Backend.** Express 5 em TypeScript (ESM estrito), configuração validada com zod, fábrica `createApp(deps)` para facilitar os testes.
 - **Tempo real.** WebSocket com a biblioteca `ws`. O servidor envia o estado completo da Festa a cada mudança; as Reações trafegam como eventos soltos. REST só para a busca no YouTube.
-- **Estado.** As Festas vivem na memória do servidor, sem banco de dados. Reiniciar o servidor apaga as Festas. Uma Festa sem ninguém conectado por 2 horas é apagada.
+- **Estado.** As Festas vivem na memória do servidor, sem banco de dados. Reiniciar o servidor apaga as Festas. Enquanto a instância vive, uma Festa com Convidados e sem ninguém conectado por 2 horas é apagada; mas a própria instância para alguns minutos depois que a última conexão fecha, e isso apaga todas as Festas.
 - **Celular.** O localStorage guarda o nome e o Código da festa, para reconectar sozinho após queda de conexão.
-- **Deploy.** Um serviço único: o Express serve o build do Angular e o WebSocket, em uma instância fixa. Ver [ADR 0001](adr/0001-servico-unico-com-estado-em-memoria.md).
+- **Deploy.** Um serviço único: o Express serve o build do Angular e o WebSocket, no Cloud Run com mínimo de 0 e máximo de 1 instância. Ver [ADR 0001](adr/0001-servico-unico-com-estado-em-memoria.md).
 - **Testes.** vitest no backend e no frontend.
 
 ## 10. Visual
@@ -118,4 +118,4 @@ O Anfitrião perde o posto se ficar 10 minutos seguidos desconectado; o Convidad
 
 ## 13. Em aberto
 
-- Destino do deploy. A premissa é o Cloud Run com mínimo e máximo de uma instância; ainda não foi confirmado.
+Nada em aberto.

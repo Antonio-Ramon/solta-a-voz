@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/dist
+.git
+.angular
+**/.angular
+.claude
+.superpowers
+.vscode
+**/.vscode
+docs
+*.md
+.env*
+**/.env*
