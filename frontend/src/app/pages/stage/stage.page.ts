@@ -336,7 +336,11 @@ export class StagePage {
         if (msg.state.phase === 'ended') this.socket.close();
         break;
       case 'error':
-        if (msg.code === 'party_not_found' || msg.code === 'party_ended') {
+        if (
+          msg.code === 'party_not_found' ||
+          msg.code === 'party_ended' ||
+          msg.code === 'server_full'
+        ) {
           this.gone.set(msg.code);
           this.socket.close();
         }

@@ -497,6 +497,18 @@ describe('StagePage', () => {
     expect(text()).not.toContain('Ranking');
   });
 
+  it('servidor cheio ao abrir: avisa, oferece a tela inicial e não insiste', () => {
+    create('nova', { opened: true });
+    socket().open();
+    receive({ type: 'error', code: 'server_full' });
+    expect(text()).toContain('Há festas demais abertas agora. Tente de novo em alguns minutos.');
+    expect((fixture.nativeElement as HTMLElement).querySelector('a[href="/"]')).not.toBeNull();
+    expect(text()).not.toContain('Abrindo a festa…');
+    expect(socket().readyState).toBe(3);
+    wait(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+  });
+
   const clap: ServerMessage = {
     type: 'reaction',
     guestName: 'Bia',
